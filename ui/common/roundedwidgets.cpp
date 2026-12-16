@@ -2,7 +2,7 @@
 #include "platform/windowintegration.h"
 
 #include <QApplication>
-#include <QApplicationStatic>
+#include <QtCore/qapplicationstatic.h>
 #include <QCache>
 #include <QtWidgets/qdrawutil.h>
 #include <QFocusEvent>

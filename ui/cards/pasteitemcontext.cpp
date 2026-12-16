@@ -6,7 +6,7 @@
 #include <cmath>
 
 #include <QApplication>
-#include <QApplicationStatic>
+#include <QtCore/qapplicationstatic.h>
 #include <QCache>
 #include <QResizeEvent>
 #include <QFileInfo>
