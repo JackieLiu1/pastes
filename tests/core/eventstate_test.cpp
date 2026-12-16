@@ -110,6 +110,25 @@ void callbackAndDeletion(void)
 			kept.events.source == initial.events.source,
 		"A payload-free tombstone falsely attributed the retained icon to another observation");
 }
+void cachedIconReads(void)
+{
+	auto value = SyncContent::snapshot(*textEntry("cached source"));
+	value.events.copy = {value.time.toMSecsSinceEpoch(), 0, "copy"};
+	value.events.source = value.events.copy;
+	value.icon = QImage(8, 8, QImage::Format_ARGB32);
+	value.icon.fill(Qt::green);
+	QString error;
+	const auto original = SyncContent::document(value, false, {}, &error);
+	auto record = SyncContent::parse(original, &error);
+	record.document = {};
+	int reads = 0;
+	const auto result = SyncContent::reduce({record}, [&](const QString &id) {
+		++reads;
+		return id == record.id ? original : QByteArray();
+	}, &error);
+	require(error.isEmpty() && result == original && reads == 1,
+		"Using the selected copy's own icon changed or reread its payload");
+}
 void legacyPresenceMigration(void)
 {
 	const qint64 copied = 1700000000123;
@@ -229,5 +248,6 @@ int main(int argc, char **argv)
 	return runTest("persistent causal versions", versions) +
 		runTest("field merge permutations and replay", permutations) +
 		runTest("source completion and deletion are independent", callbackAndDeletion) +
+		runTest("cached record supplies both copy and icon in one read", cachedIconReads) +
 		runTest("legacy presence migration preserves copy identity", legacyPresenceMigration);
 }

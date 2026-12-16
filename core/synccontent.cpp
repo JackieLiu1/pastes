@@ -503,10 +503,12 @@ QByteArray reduce(const QList<Record> &records,
 	QJsonObject payload;
 	if (!deleted) {
 		payload = object(copy).value("content").toObject();
-		if (!source.id.isEmpty())
-			payload["icon"] = object(source).value("content").toObject().value("icon");
-		else
+		// Most icons come from the chosen copy. Its content already owns
+		// the icon, so there is no need to reopen and parse a large PNG record.
+		if (source.id.isEmpty())
 			payload.remove("icon");
+		else if (source.id != copy.id)
+			payload["icon"] = object(source).value("content").toObject().value("icon");
 		state.source = source.events.source;
 		state.sourceCaptured = source.events.sourceCaptured;
 		state.sourceRevision = source.events.sourceRevision;
