@@ -133,6 +133,12 @@ void WebDavWorker::configure(const SyncSettings &settings, const QString &passwo
 	}
 	persistIndex();
 }
+void WebDavWorker::requestCachedIds(quint64 token)
+{
+	// Only records verified against the actual files can supply a body.
+	// Index entries alone can outlive a partially cleared cache.
+	emit cachedIdsReady(token, QSet<QString>(m_records.keyBegin(), m_records.keyEnd()));
+}
 bool WebDavWorker::persistIndex(void)
 {
 	QJsonObject bindings;

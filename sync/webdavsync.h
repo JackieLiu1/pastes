@@ -26,6 +26,7 @@ private:
 	QString account(const SyncSettings &settings) const;
 	void configure(void);
 	void bootstrap(void);
+	void requestOutbox(void);
 	void run(bool probe);
 	void finishRun(void);
 	void schedule(void);
@@ -37,7 +38,7 @@ private:
 	QThread m_thread;
 	WebDavWorker *m_worker;
 	QTimer m_timer;
-	QSet<QString> m_applied, m_pendingApplies, m_pendingPublishes, m_loadedJournal;
+	QSet<QString> m_applied, m_pendingApplies, m_pendingPublishes;
 	QString m_runError;
 	bool m_transportDone = false, m_workerStarted = false;
 	quint64 m_runToken = 0;

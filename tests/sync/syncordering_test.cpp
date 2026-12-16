@@ -309,6 +309,59 @@ void restoredAcknowledgements(void)
 			"Restored acknowledgements suppressed new remote content");
 	}
 }
+void cachedOutboxOnRestart(void)
+{
+	DavServer server;
+	QTemporaryDir directory;
+	preferences(directory.path() + "/preferences");
+	MemorySecrets secrets;
+	const auto settings = server.settings();
+	const auto path = directory.filePath("history.db");
+	const auto cache = directory.filePath("cache");
+	const auto account = SyncContent::digest(
+		settings.url.toEncoded() + QByteArray(1, '\0') + settings.username.toUtf8());
+	const QDir events(cache + '/' + account + "/events");
+	{
+		Database repository(path);
+		HistoryService history(repository);
+		WebDavSync service(history, secrets, cache);
+		load(history);
+		history.record(textEntry("cached outbox entry"));
+		history.record(textEntry("other outbox entry"));
+		save(service, settings);
+		run(service);
+		require(service.lastSuccess().isValid() && server.files.size() == 2,
+			"Could not seed committed cache entries");
+	}
+	const auto files = events.entryList({"*.json"}, QDir::Files);
+	require(files.size() == 2, "Unexpected cached outbox size");
+	for (bool missing : {false, true}) {
+		if (missing)
+			require(QFile::remove(events.filePath(files.first())), "Could not drop cached body");
+		server.files.clear();
+		Database repository(path);
+		HistoryService history(repository);
+		WebDavSync service(history, secrets, cache);
+		QList<SyncContent::JournalRecord> rows;
+		QObject observer;
+		QObject::connect(&history, &HistoryService::outboxLoaded, &observer,
+			[&](const QString &, quint64, const QList<SyncContent::JournalRecord> &records) {
+				if (rows.isEmpty()) rows = records;
+			});
+		load(history);
+		run(service);
+		require(rows.size() == 2 && service.lastSuccess().isValid() && server.files.size() == 2,
+			"Missing server history was not restored from committed entries");
+		for (const auto &row : rows) {
+			const bool needed = missing && row.id + ".json" == files.first();
+			const bool supplied = !row.document.isEmpty();
+			require(!row.pending && supplied == needed,
+				"Restart failed to request exactly the missing outbox body");
+			require(SyncContent::digest(server.files.value("/Pastes/v1/events/" + row.id + ".json")) == row.id,
+				"Recovered outbox content changed");
+		}
+	}
+}
 void freshLocalIconAfterAheadClock()
 {
 	QTemporaryDir directory;
@@ -937,6 +990,7 @@ int main(int argc, char **argv)
 	failures +=
 		runTest("SQL failure blocks acknowledgement and retries", databaseFailureAcknowledged);
 	failures += runTest("restore durable acknowledgements after restart", restoredAcknowledgements);
+	failures += runTest("restart loads only missing outbox bodies", cachedOutboxOnRestart);
 	failures += runTest(
 		"fresh native icon follows ahead clock after restart", freshLocalIconAfterAheadClock);
 	failures +=

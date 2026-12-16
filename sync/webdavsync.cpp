@@ -63,8 +63,6 @@ WebDavSync::WebDavSync(HistoryService &history, SecretStore &secrets, const QStr
 		[this](const QString &accountId, quint64 token,
 			const QList<SyncContent::JournalRecord> &documents) {
 			if (!m_busy || token != m_runToken || accountId != account(m_settings)) return;
-			for (const auto &record : documents)
-				m_loadedJournal.insert(record.id);
 			m_workerStarted = true;
 			QMetaObject::invokeMethod(
 				m_worker,
@@ -170,7 +168,6 @@ void WebDavSync::configure(void)
 	QMetaObject::invokeMethod(m_worker, &WebDavWorker::stop, Qt::BlockingQueuedConnection);
 	m_worker->disconnect(this);
 	m_applied.clear();
-	m_loadedJournal.clear();
 	m_warning.clear();
 	m_pendingApplies.clear();
 	m_pendingPublishes.clear();
@@ -179,6 +176,11 @@ void WebDavSync::configure(void)
 	m_workerStarted = false;
 	++m_runToken;
 	const quint64 epoch = m_epoch;
+	connect(m_worker, &WebDavWorker::cachedIdsReady, this,
+		[this, epoch](quint64 token, const QSet<QString> &ids) {
+			if (epoch != m_epoch || token != m_runToken || !m_busy) return;
+			m_history.loadOutbox(account(m_settings), token, ids);
+		});
 	connect(m_worker, &WebDavWorker::cacheWriteFailed, this, [this, epoch] {
 		// Reload both the cache and committed SQL payloads on the next attempt.
 		if (epoch == m_epoch) m_configured = false;
@@ -242,6 +244,14 @@ void WebDavSync::schedule(void)
 	if (m_busy) m_again = true;
 	else m_timer.start(1500);
 }
+void WebDavSync::requestOutbox(void)
+{
+	// Queue behind configure() even when sync starts immediately on launch.
+	// SQLite still supplies every committed ID and its publication state.
+	QMetaObject::invokeMethod(m_worker,
+		[worker = m_worker, token = ++m_runToken] { worker->requestCachedIds(token); },
+		Qt::QueuedConnection);
+}
 void WebDavSync::run(bool probe)
 {
 	if (m_busy) { m_again = true; return; }
@@ -272,7 +282,7 @@ void WebDavSync::run(bool probe)
 			m_worker, [worker = m_worker] { worker->run(true); }, Qt::QueuedConnection);
 	} else {
 		m_history.retryPersistence();
-		m_history.loadOutbox(account(m_settings), ++m_runToken, m_loadedJournal);
+		requestOutbox();
 	}
 }
 void WebDavSync::synchronize(void) { run(false); }
@@ -287,7 +297,7 @@ void WebDavSync::finishRun(void)
 		m_again = false;
 		m_transportDone = false;
 		m_workerStarted = false;
-		m_history.loadOutbox(account(m_settings), ++m_runToken, m_loadedJournal);
+		requestOutbox();
 		return;
 	}
 	m_busy = false;

@@ -24,11 +24,13 @@ class WebDavWorker final : public QObject
 public:
 	void configure(const SyncSettings &settings, const QString &password, const QString &directory,
 		bool committedOnly = true);
+	void requestCachedIds(quint64 token);
 	void accept(QByteArray document, bool pending = true, const QString &knownId = {});
 	void run(bool probe);
 	void stop(void);
 	void acknowledge(const QString &id) { m_delivered.insert(id); }
 signals:
+	void cachedIdsReady(quint64 token, QSet<QString> ids);
 	void uploaded(QString id);
 	void delivered(const SyncDelivery &delivery);
 	void finished(const QString &message, bool success, bool probe);
