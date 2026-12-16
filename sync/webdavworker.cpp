@@ -139,6 +139,18 @@ void WebDavWorker::requestCachedIds(quint64 token)
 	// Index entries alone can outlive a partially cleared cache.
 	emit cachedIdsReady(token, QSet<QString>(m_records.keyBegin(), m_records.keyEnd()));
 }
+void WebDavWorker::acceptOutbox(
+	quint64 token, const QList<SyncContent::JournalRecord> &documents, bool more)
+{
+	for (const auto &record : documents)
+		accept(record.document, record.pending, record.id);
+	// Drain the previous batch before asking SQLite for more. On cache
+	// failure run() reports the error without starting any network I/O.
+	if (more && m_error.isEmpty())
+		requestCachedIds(token);
+	else
+		run(false);
+}
 bool WebDavWorker::persistIndex(void)
 {
 	QJsonObject bindings;

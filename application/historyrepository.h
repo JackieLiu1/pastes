@@ -42,7 +42,10 @@ signals:
 	void committed(quint64 request, QByteArray document);
 	void commitFailed(quint64 request, QString message);
 	void appliedLoaded(QString account, quint64 token, QStringList ids);
-	void outboxLoaded(QString account, quint64 token, QList<SyncContent::JournalRecord> documents);
+	/* Consume each partial batch before requesting the remaining bodies
+	 * with an updated set of cached IDs. Only the final batch starts sync. */
+	void outboxLoaded(QString account, quint64 token, QList<SyncContent::JournalRecord> documents,
+		bool more = false);
 	void published(QString account, QString id);
 	void publishFailed(QString message);
 	void syncWarning(QString message);

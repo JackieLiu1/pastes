@@ -69,7 +69,8 @@ signals:
 	void syncApplied(QString account, QString record, bool success);
 	void persistenceFailed(QString message);
 	void appliedLoaded(QString account, quint64 token, QStringList ids);
-	void outboxLoaded(QString account, quint64 token, QList<SyncContent::JournalRecord> documents);
+	void outboxLoaded(QString account, quint64 token, QList<SyncContent::JournalRecord> documents,
+		bool more);
 	void published(QString account, QString id);
 	void publishFailed(QString message);
 	void syncWarning(QString message);

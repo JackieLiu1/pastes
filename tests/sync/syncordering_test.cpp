@@ -362,6 +362,47 @@ void cachedOutboxOnRestart(void)
 		}
 	}
 }
+void outboxBatchRetry(void)
+{
+	DavServer server;
+	QTemporaryDir directory;
+	preferences(directory.path() + "/preferences");
+	MemorySecrets secrets;
+	const auto path = directory.filePath("history.db");
+	Database repository(path);
+	HistoryService history(repository);
+	WebDavSync service(history, secrets, directory.filePath("cache"));
+	load(history);
+	for (int i = 0; i < 5; ++i)
+		history.record(textEntry(QString(1024 * 1024, QChar('a' + i))));
+	waitUntil([&] { return !history.hasInFlightWrites(); }, 10000);
+	require(sql(path, "select count(*) from sync_events") == 5, "Missing batch fixture");
+
+	QSet<QString> bodies;
+	bool repeated = false, partial = false;
+	QObject observer;
+	QObject::connect(&history, &HistoryService::outboxLoaded, &observer,
+		[&](const QString &, quint64, const QList<SyncContent::JournalRecord> &rows, bool more) {
+			partial |= more;
+			for (const auto &row : rows) {
+				if (row.document.isEmpty()) continue;
+				repeated |= bodies.contains(row.id);
+				bodies.insert(row.id);
+			}
+		});
+	// Make the final confirmation query fail after the first cache batch.
+	sql(path, "alter table sync_applied rename to held_applied");
+	save(service, server.settings());
+	run(service);
+	require(partial && !bodies.isEmpty() && bodies.size() < 5 &&
+			!service.lastSuccess().isValid() && !server.listings && !server.puts,
+		"An incomplete SQL outbox reached the network");
+	sql(path, "alter table held_applied rename to sync_applied");
+	run(service);
+	require(service.lastSuccess().isValid() && !repeated && bodies.size() == 5 &&
+			server.files.size() == 5 && sql(path, "select count(*) from sync_sent") == 5,
+		"Retry lost a batch or fetched bodies already accepted by the cache");
+}
 void freshLocalIconAfterAheadClock()
 {
 	QTemporaryDir directory;
@@ -991,6 +1032,7 @@ int main(int argc, char **argv)
 		runTest("SQL failure blocks acknowledgement and retries", databaseFailureAcknowledged);
 	failures += runTest("restore durable acknowledgements after restart", restoredAcknowledgements);
 	failures += runTest("restart loads only missing outbox bodies", cachedOutboxOnRestart);
+	failures += runTest("partial outbox waits for SQL and resumes on retry", outboxBatchRetry);
 	failures += runTest(
 		"fresh native icon follows ahead clock after restart", freshLocalIconAfterAheadClock);
 	failures +=

@@ -299,8 +299,13 @@ public slots:
 
 	void outbox(QString account, quint64 token, QSet<QString> known)
 	{
+		// Start a new batch after 4 MiB. One document can cross the target,
+		// so a large record always makes progress without being split.
+		constexpr qint64 batchTarget = 4 * 1024 * 1024;
+		qint64 bytes = 0;
 		QList<SyncContent::JournalRecord> result;
 		QSqlQuery query(m_db);
+		query.setForwardOnly(true);
 		query.prepare("delete from sync_events where expires>0 and expires<=?");
 		query.addBindValue(QDateTime::currentMSecsSinceEpoch());
 		if (!query.exec()) {
@@ -322,6 +327,10 @@ public slots:
 			const auto id = query.value(0).toString();
 			QByteArray document;
 			if (!known.contains(id)) {
+				if (bytes >= batchTarget) {
+					emit outboxLoaded(account, token, result, true);
+					return;
+				}
 				QSqlQuery payload(m_db);
 				payload.prepare("select document from sync_events where id=?");
 				payload.addBindValue(id);
@@ -330,8 +339,13 @@ public slots:
 					return;
 				}
 				document = payload.value(0).toByteArray();
+				bytes += document.size();
 			}
 			result.append({id, document, query.value(1).toBool()});
+		}
+		if (query.lastError().isValid()) {
+			emit publishFailed(query.lastError().text());
+			return;
 		}
 		QStringList applied;
 		query.prepare("select id from sync_applied where account=?");
@@ -342,8 +356,12 @@ public slots:
 		}
 		while (query.next())
 			applied.append(query.value(0).toString());
+		if (query.lastError().isValid()) {
+			emit publishFailed(query.lastError().text());
+			return;
+		}
 		emit appliedLoaded(account, token, applied);
-		emit outboxLoaded(account, token, result);
+		emit outboxLoaded(account, token, result, false);
 	}
 	void markPublished(QString account, QString id)
 	{
@@ -394,7 +412,8 @@ signals:
 	void committed(quint64 request, QByteArray document);
 	void commitFailed(quint64 request, QString message);
 	void appliedLoaded(QString account, quint64 token, QStringList ids);
-	void outboxLoaded(QString account, quint64 token, QList<SyncContent::JournalRecord> documents);
+	void outboxLoaded(QString account, quint64 token, QList<SyncContent::JournalRecord> documents,
+		bool more);
 	void published(QString account, QString id);
 	void publishFailed(QString message);
 	void syncWarning(QString message);

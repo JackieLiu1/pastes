@@ -61,15 +61,13 @@ WebDavSync::WebDavSync(HistoryService &history, SecretStore &secrets, const QStr
 		});
 	connect(&history, &HistoryService::outboxLoaded, this,
 		[this](const QString &accountId, quint64 token,
-			const QList<SyncContent::JournalRecord> &documents) {
+			const QList<SyncContent::JournalRecord> &documents, bool more) {
 			if (!m_busy || token != m_runToken || accountId != account(m_settings)) return;
-			m_workerStarted = true;
+			m_workerStarted = !more;
 			QMetaObject::invokeMethod(
 				m_worker,
-				[worker = m_worker, documents] {
-					for (const auto &record : documents)
-						worker->accept(record.document, record.pending, record.id);
-					worker->run(false);
+				[worker = m_worker, token, documents, more] {
+					worker->acceptOutbox(token, documents, more);
 				},
 				Qt::QueuedConnection);
 		});

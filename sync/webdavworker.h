@@ -25,6 +25,7 @@ public:
 	void configure(const SyncSettings &settings, const QString &password, const QString &directory,
 		bool committedOnly = true);
 	void requestCachedIds(quint64 token);
+	void acceptOutbox(quint64 token, const QList<SyncContent::JournalRecord> &documents, bool more);
 	void accept(QByteArray document, bool pending = true, const QString &knownId = {});
 	void run(bool probe);
 	void stop(void);
