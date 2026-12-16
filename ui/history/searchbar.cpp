@@ -71,7 +71,7 @@ void LineEdit::changeEvent(QEvent *event)
 
 void LineEdit::paintEvent(QPaintEvent *event)
 {
-	{ QPainter painter(this); m_surface.paint(this, RoundedRole::Search, painter); }
+	{ QPainter painter(this); RoundedSurface::paint(this, RoundedRole::Search, painter); }
 	QLineEdit::paintEvent(event);
 }
 

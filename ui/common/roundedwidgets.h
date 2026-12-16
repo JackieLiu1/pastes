@@ -14,31 +14,11 @@ class QMouseEvent;
 enum class RoundedRole { Panel, Card, Search, HistoryBadge, Number, MenuButton, Content, Footer,
 	Preview, PreviewContent };
 
-struct RoundedSurfaceStyle
-{
-	QColor fill;
-	QColor border;
-	qreal radius = 0;
-	qreal borderWidth = 0;
-	int corners = 0; // 0: all, 1: top only, 2: bottom only
-	bool gradient = false;
-
-	bool operator==(const RoundedSurfaceStyle &other) const;
-};
-
-/* GUI-thread-owned cache. The 2x render is rebuilt only for a changed size,
- * DPI or visual state; ordinary repaint/animation frames just blit it. */
-class RoundedSurface
-{
-public:
-	void paint(QWidget *widget, RoundedRole role, QPainter &painter);
-
-private:
-	QPixmap m_pixmap;
-	QSize m_size;
-	qreal m_ratio = 0;
-	RoundedSurfaceStyle m_style;
-};
+/* Shared GUI-thread cache. The key includes size, DPI and all paint inputs. */
+namespace RoundedSurface {
+QPixmap tile(QWidget *widget, RoundedRole role);
+void paint(QWidget *widget, RoundedRole role, QPainter &painter);
+}
 
 class RoundedWidget : public QWidget
 {
@@ -50,7 +30,6 @@ protected:
 
 private:
 	RoundedRole m_role;
-	RoundedSurface m_surface;
 };
 
 class RoundedLabel : public QLabel
@@ -64,7 +43,6 @@ protected:
 
 private:
 	RoundedRole m_role;
-	RoundedSurface m_surface;
 };
 
 class RoundedButton : public QPushButton
@@ -74,9 +52,6 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *event) override;
-
-private:
-	RoundedSurface m_surface;
 };
 
 class DialogCloseButton : public QPushButton

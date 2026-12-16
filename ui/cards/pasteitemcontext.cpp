@@ -122,7 +122,7 @@ void ColorFrame::paintEvent(QPaintEvent *)
 		m_foreground = swatchTextColor(background);
 	}
 	QPainter painter(this);
-	m_surface.paint(this, RoundedRole::Content, painter);
+	RoundedSurface::paint(this, RoundedRole::Content, painter);
 	painter.setPen(m_foreground);
 	painter.drawText(this->contentsRect(), this->alignment(), this->text());
 }

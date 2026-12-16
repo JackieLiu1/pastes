@@ -35,7 +35,6 @@ protected:
 	void paintEvent(QPaintEvent *event) override;
 
 private:
-	RoundedSurface m_surface;
 	QColor m_color;
 	QColor m_background;
 	QColor m_foreground;

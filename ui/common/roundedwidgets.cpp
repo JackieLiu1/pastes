@@ -2,6 +2,9 @@
 #include "platform/windowintegration.h"
 
 #include <QApplication>
+#include <QApplicationStatic>
+#include <QCache>
+#include <QtWidgets/qdrawutil.h>
 #include <QFocusEvent>
 #include <QImage>
 #include <QLineEdit>
@@ -10,20 +13,53 @@
 #include <QPainterPath>
 #include <QtMath>
 
-bool RoundedSurfaceStyle::operator==(const RoundedSurfaceStyle &other) const
-{
-	return fill == other.fill && border == other.border && radius == other.radius &&
-		borderWidth == other.borderWidth && corners == other.corners && gradient == other.gradient;
-}
+namespace {
 
-static RoundedSurfaceStyle surfaceStyle(QWidget *widget, RoundedRole role)
+struct SurfaceKey
+{
+	QSize size;
+	qreal ratio;
+	QColor fill;
+	QColor border;
+	qreal radius = 0;
+	qreal borderWidth = 0;
+	int corners = 0; // 0: all, 1: top only, 2: bottom only
+	bool gradient = false;
+
+	bool operator==(const SurfaceKey &other) const
+	{
+		return size == other.size && ratio == other.ratio && fill == other.fill &&
+			border == other.border && radius == other.radius && borderWidth == other.borderWidth &&
+			corners == other.corners && gradient == other.gradient;
+	}
+
+	friend size_t qHash(const SurfaceKey &key, size_t seed = 0) noexcept
+	{
+		return qHashMulti(seed, key.size.width(), key.size.height(), key.ratio, key.fill.rgba(),
+			key.border.rgba(), key.radius, key.borderWidth, key.corners, key.gradient);
+	}
+};
+
+/* A single Retina card background costs over 1 MiB. Keep the rendered
+ * surfaces here only, so scrolling past a card cannot pin its pixels. */
+using SurfaceCache = QCache<SurfaceKey, QPixmap>;
+Q_APPLICATION_STATIC(SurfaceCache, surfaces, 2 * 1024 * 1024)
+
+/* The largest radius is 18 DIP. Leave room for antialiasing on each
+ * side of the corner, and stretch only the uniform part of each edge. */
+constexpr int cornerMargin = 24;
+constexpr int tileSize = 64;
+
+SurfaceKey surfaceStyle(QWidget *widget, RoundedRole role)
 {
 	const bool dark = qApp->property("pastesDark").toBool();
 	QWidget *card = widget;
 	while (card && card->objectName() != "PasteItemFrame")
 		card = card->parentWidget();
 	const QString kind = card ? card->property("contentKind").toString() : QString();
-	RoundedSurfaceStyle style;
+	SurfaceKey style;
+	style.size = widget->size();
+	style.ratio = widget->devicePixelRatioF();
 	style.fill = Qt::transparent;
 	style.border = Qt::transparent;
 	switch (role) {
@@ -138,82 +174,102 @@ static RoundedSurfaceStyle surfaceStyle(QWidget *widget, RoundedRole role)
 	return style;
 }
 
+}
+
+QPixmap RoundedSurface::tile(QWidget *widget, RoundedRole role)
+{
+	SurfaceKey style = surfaceStyle(widget, role);
+	style.size.setWidth(qMin(tileSize, style.size.width()));
+	if (!style.gradient) style.size.setHeight(qMin(tileSize, style.size.height()));
+	if ((style.fill.alpha() == 0 && style.border.alpha() == 0) || style.size.isEmpty())
+		return {};
+	if (const auto *cached = surfaces->object(style)) return *cached;
+
+	const QSize pixels(qCeil(style.size.width()*style.ratio), qCeil(style.size.height()*style.ratio));
+	QImage image(pixels*2, QImage::Format_ARGB32_Premultiplied);
+	image.fill(Qt::transparent);
+	QPainter render(&image);
+	render.setRenderHint(QPainter::Antialiasing);
+	render.scale(qreal(image.width())/style.size.width(), qreal(image.height())/style.size.height());
+	const qreal inset = style.borderWidth/2;
+	const QRectF rect(inset, inset, style.size.width()-2*inset, style.size.height()-2*inset);
+	const qreal radius = qMax(qreal(0), qMin(style.radius-inset, qMin(rect.width(), rect.height())/2));
+	QPainterPath path;
+	const qreal arc = radius*0.5522847498;
+	if (style.corners == 0) {
+		path.addRoundedRect(rect, radius, radius);
+	} else if (style.corners == 1) {
+		path.moveTo(rect.left(), rect.bottom());
+		path.lineTo(rect.left(), rect.top()+radius);
+		path.cubicTo(rect.left(), rect.top()+radius-arc, rect.left()+radius-arc, rect.top(),
+			rect.left()+radius, rect.top());
+		path.lineTo(rect.right()-radius, rect.top());
+		path.cubicTo(rect.right()-radius+arc, rect.top(), rect.right(), rect.top()+radius-arc,
+			rect.right(), rect.top()+radius);
+		path.lineTo(rect.bottomRight()); path.closeSubpath();
+	} else {
+		path.moveTo(rect.topLeft()); path.lineTo(rect.topRight());
+		path.lineTo(rect.right(), rect.bottom()-radius);
+		path.cubicTo(rect.right(), rect.bottom()-radius+arc, rect.right()-radius+arc, rect.bottom(),
+			rect.right()-radius, rect.bottom());
+		path.lineTo(rect.left()+radius, rect.bottom());
+		path.cubicTo(rect.left()+radius-arc, rect.bottom(), rect.left(), rect.bottom()-radius+arc,
+			rect.left(), rect.bottom()-radius);
+		path.closeSubpath();
+	}
+	QBrush fill(style.fill);
+	if (style.gradient) {
+		QLinearGradient gradient(0, 0, 0, style.size.height());
+		QColor transparent = style.fill; transparent.setAlpha(0);
+		QColor middle = style.fill; middle.setAlpha(qMin(235, style.fill.alpha()));
+		gradient.setColorAt(0, transparent); gradient.setColorAt(0.4, middle);
+		gradient.setColorAt(1, style.fill); fill = QBrush(gradient);
+	}
+	render.setBrush(fill);
+	render.setPen(style.borderWidth > 0 ? QPen(style.border, style.borderWidth) : QPen(Qt::NoPen));
+	render.drawPath(path); render.end();
+	QPixmap result = QPixmap::fromImage(image.scaled(pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+	result.setDevicePixelRatio(style.ratio);
+	if (!result.isNull())
+		surfaces->insert(style, new QPixmap(result), qsizetype(pixels.width()) * pixels.height() * 4);
+	return result;
+}
+
 void RoundedSurface::paint(QWidget *widget, RoundedRole role, QPainter &painter)
 {
-	const RoundedSurfaceStyle style = surfaceStyle(widget, role);
-	if ((style.fill.alpha() == 0 && style.border.alpha() == 0) || widget->size().isEmpty())
-		return;
-	const qreal ratio = widget->devicePixelRatioF();
-	if (m_pixmap.isNull() || m_size != widget->size() || m_ratio != ratio || !(m_style == style)) {
-		m_size = widget->size(); m_ratio = ratio; m_style = style;
-		const QSize pixels(qCeil(m_size.width()*ratio), qCeil(m_size.height()*ratio));
-		QImage image(pixels*2, QImage::Format_ARGB32_Premultiplied);
-		image.fill(Qt::transparent);
-		QPainter render(&image);
-		render.setRenderHint(QPainter::Antialiasing);
-		render.scale(qreal(image.width())/m_size.width(), qreal(image.height())/m_size.height());
-		const qreal inset = style.borderWidth/2;
-		const QRectF rect(inset, inset, m_size.width()-2*inset, m_size.height()-2*inset);
-		const qreal radius = qMax(qreal(0), qMin(style.radius-inset, qMin(rect.width(), rect.height())/2));
-		QPainterPath path;
-		const qreal arc = radius*0.5522847498;
-		if (style.corners == 0) {
-			path.addRoundedRect(rect, radius, radius);
-		} else if (style.corners == 1) {
-			path.moveTo(rect.left(), rect.bottom());
-			path.lineTo(rect.left(), rect.top()+radius);
-			path.cubicTo(rect.left(), rect.top()+radius-arc, rect.left()+radius-arc, rect.top(),
-				rect.left()+radius, rect.top());
-			path.lineTo(rect.right()-radius, rect.top());
-			path.cubicTo(rect.right()-radius+arc, rect.top(), rect.right(), rect.top()+radius-arc,
-				rect.right(), rect.top()+radius);
-			path.lineTo(rect.bottomRight()); path.closeSubpath();
-		} else {
-			path.moveTo(rect.topLeft()); path.lineTo(rect.topRight());
-			path.lineTo(rect.right(), rect.bottom()-radius);
-			path.cubicTo(rect.right(), rect.bottom()-radius+arc, rect.right()-radius+arc, rect.bottom(),
-				rect.right()-radius, rect.bottom());
-			path.lineTo(rect.left()+radius, rect.bottom());
-			path.cubicTo(rect.left()+radius-arc, rect.bottom(), rect.left(), rect.bottom()-radius+arc,
-				rect.left(), rect.bottom()-radius);
-			path.closeSubpath();
-		}
-		QBrush fill(style.fill);
-		if (style.gradient) {
-			QLinearGradient gradient(0, 0, 0, m_size.height());
-			QColor transparent = style.fill; transparent.setAlpha(0);
-			QColor middle = style.fill; middle.setAlpha(qMin(235, style.fill.alpha()));
-			gradient.setColorAt(0, transparent); gradient.setColorAt(0.4, middle);
-			gradient.setColorAt(1, style.fill); fill = QBrush(gradient);
-		}
-		render.setBrush(fill);
-		render.setPen(style.borderWidth > 0 ? QPen(style.border, style.borderWidth) : QPen(Qt::NoPen));
-		render.drawPath(path); render.end();
-		m_pixmap = QPixmap::fromImage(image.scaled(pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
-		m_pixmap.setDevicePixelRatio(ratio);
-	}
+	const QPixmap surface = tile(widget, role);
+	if (surface.isNull()) return;
 	painter.setRenderHint(QPainter::SmoothPixmapTransform);
-	painter.drawPixmap(QRectF(widget->rect()), m_pixmap, QRectF(m_pixmap.rect()));
+	const qreal ratio = surface.devicePixelRatio();
+	const int x = widget->width() > tileSize ? cornerMargin : 0;
+	const int y = widget->height() > tileSize && surface.height() <= qCeil(tileSize*ratio) ? cornerMargin : 0;
+	if (!x && !y) {
+		painter.drawPixmap(QRectF(widget->rect()), surface, QRectF(surface.rect()));
+		return;
+	}
+	const int px = qRound(x*ratio), py = qRound(y*ratio);
+	qDrawBorderPixmap(&painter, widget->rect(), QMargins(x, y, x, y), surface,
+		surface.rect(), QMargins(px, py, px, py));
 }
 
 RoundedWidget::RoundedWidget(RoundedRole role, QWidget *parent) : QWidget(parent), m_role(role) {}
 void RoundedWidget::paintEvent(QPaintEvent *)
 {
-	QPainter painter(this); m_surface.paint(this, m_role, painter);
+	QPainter painter(this); RoundedSurface::paint(this, m_role, painter);
 }
 
 RoundedLabel::RoundedLabel(RoundedRole role, QWidget *parent) : QLabel(parent), m_role(role) {}
 RoundedLabel::RoundedLabel(const QString &text, RoundedRole role, QWidget *parent) : QLabel(text, parent), m_role(role) {}
 void RoundedLabel::paintEvent(QPaintEvent *event)
 {
-	{ QPainter painter(this); m_surface.paint(this, m_role, painter); }
+	{ QPainter painter(this); RoundedSurface::paint(this, m_role, painter); }
 	QLabel::paintEvent(event);
 }
 
 RoundedButton::RoundedButton(QWidget *parent) : QPushButton(parent) {}
 void RoundedButton::paintEvent(QPaintEvent *event)
 {
-	{ QPainter painter(this); m_surface.paint(this, RoundedRole::MenuButton, painter); }
+	{ QPainter painter(this); RoundedSurface::paint(this, RoundedRole::MenuButton, painter); }
 	QPushButton::paintEvent(event);
 }
 

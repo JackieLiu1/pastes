@@ -77,8 +77,7 @@ void verifyCornerPixels(const QImage &actual, const QImage &background, QWidget 
 	contour.setDevicePixelRatio(ratio);
 	contour.fill(Qt::transparent);
 	QPainter painter(&contour);
-	RoundedSurface surface;
-	surface.paint(&panel, role, painter);
+	RoundedSurface::paint(&panel, role, painter);
 	painter.end();
 	contour.save("build/backdrop-preview/corner-contour.png");
 	const int extent = qCeil((Platform::panelAppearance().cornerRadius+2)*ratio);

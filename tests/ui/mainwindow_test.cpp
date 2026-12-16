@@ -359,11 +359,67 @@ void openingClearsSearchPreservesFavorites(void)
 	window.hide();
 }
 
+void sharedCardSurfaces(void)
+{
+	QWidget first, second;
+	for (auto *card : {&first, &second}) {
+		card->setObjectName("PasteItemFrame");
+		card->resize(272, 288);
+	}
+	const auto background = [](QWidget *card) {
+		return RoundedSurface::tile(card, RoundedRole::Card);
+	};
+	const QPixmap normal = background(&first);
+	require(!normal.isNull() && normal.cacheKey() == background(&second).cacheKey(),
+		"Identical cards allocated separate backgrounds");
+	const qreal ratio = normal.devicePixelRatio();
+	QImage rendered(first.size()*ratio, QImage::Format_ARGB32_Premultiplied);
+	rendered.setDevicePixelRatio(ratio);
+	rendered.fill(Qt::transparent);
+	QPainter painter(&rendered);
+	RoundedSurface::paint(&first, RoundedRole::Card, painter);
+	painter.end();
+	const int w = rendered.width(), h = rendered.height();
+	require(rendered.pixelColor(0, 0).alpha() == 0 && rendered.pixelColor(w-1, h-1).alpha() == 0,
+		"Card corners were stretched");
+	const auto fill = rendered.pixelColor(w/2, h/2);
+	require(fill.alpha() == 255 && rendered.pixelColor(w/2, 0) != fill &&
+		rendered.pixelColor(w/2, h-1) != fill, "Missing card interior or edge");
+	for (int x = qCeil(4*ratio); x < w-qCeil(4*ratio); ++x)
+		require(rendered.pixelColor(x, h/2) == fill, "Horizontal seam in card surface");
+	for (int y = qCeil(4*ratio); y < h-qCeil(4*ratio); ++y)
+		require(rendered.pixelColor(w/2, y) == fill, "Vertical seam in card surface");
+	second.setProperty("selected", true);
+	const QPixmap selected = background(&second);
+	require(selected.cacheKey() != normal.cacheKey() && background(&first).cacheKey() == normal.cacheKey(),
+		"Selection changed the shared background of another card");
+	second.setProperty("pressed", true);
+	require(background(&second).cacheKey() != selected.cacheKey(), "Pressed card reused its idle surface");
+	second.setProperty("selected", false);
+	second.setProperty("pressed", false);
+	require(background(&second).cacheKey() == normal.cacheKey(), "Card did not reuse the original surface");
+	second.resize(240, 260);
+	require(background(&second).cacheKey() == normal.cacheKey() &&
+		normal.width() <= 64 * normal.devicePixelRatio(), "Large cards allocated full-size backgrounds");
+	second.resize(32, 28);
+	require(background(&second).size() != normal.size(), "Narrow card reused an oversized surface");
+
+	QWidget text, image;
+	QLabel footer(&text), other(&image);
+	footer.resize(268, 30);
+	other.resize(footer.size());
+	const auto footerKey = [](QWidget *widget) {
+		return RoundedSurface::tile(widget, RoundedRole::Footer).cacheKey();
+	};
+	require(footerKey(&footer) == footerKey(&other), "Identical footers allocated separate gradients");
+	image.setObjectName("ContextPixmapFrame");
+	require(footerKey(&footer) != footerKey(&other), "Image footer reused a text gradient");
+}
+
 void backdropUsesOpaqueFallback(void)
 {
 	QWidget panel;
 	panel.resize(160, 100);
-	RoundedSurface surface;
 	for (bool dark : {false, true}) {
 		qApp->setProperty("pastesDark", dark);
 		for (bool active : {false, true, false}) {
@@ -371,7 +427,7 @@ void backdropUsesOpaqueFallback(void)
 			QImage image(panel.size(), QImage::Format_ARGB32_Premultiplied);
 			image.fill(Qt::transparent);
 			QPainter painter(&image);
-			surface.paint(&panel, RoundedRole::Panel, painter);
+			RoundedSurface::paint(&panel, RoundedRole::Panel, painter);
 			painter.end();
 			const int alpha = image.pixelColor(80, 50).alpha();
 			if (Platform::panelAppearance().nativeBackdrop) {
@@ -387,7 +443,7 @@ void backdropUsesOpaqueFallback(void)
 				image.pixelColor(157, 97).alpha() > 0,
 				"Panel rounded a bottom corner");
 			QPainter cardPainter(&image);
-			surface.paint(&panel, RoundedRole::Card, cardPainter);
+			RoundedSurface::paint(&panel, RoundedRole::Card, cardPainter);
 			cardPainter.end();
 			require(image.pixelColor(80, 50).alpha() == 255, "Glass made card contents translucent");
 		}
@@ -450,14 +506,13 @@ void lightThemeTextContrast(void)
 	auto *view = window.findChild<HistoryView *>();
 	require(view, "History view missing");
 	view->ensurePolished();
-	RoundedSurface surface;
 	for (bool active : {false, true}) {
 		window.setProperty("pastesPanelBackdrop", active);
 		for (const QColor &background : {QColor(Qt::black), QColor(Qt::white)}) {
 			QImage image(view->size(), QImage::Format_ARGB32_Premultiplied);
 			image.fill(background);
 			QPainter painter(&image);
-			surface.paint(view, RoundedRole::Panel, painter);
+			RoundedSurface::paint(view, RoundedRole::Panel, painter);
 			painter.end();
 			const QColor panelColor = image.pixelColor(view->width()/2, view->height()/2);
 			for (const char *name : {"BrandTitle", "HistoryTab", "FavoritesTab", "HistoryCount", "KeyboardHint",
@@ -476,7 +531,7 @@ void lightThemeTextContrast(void)
 	QImage image(card->size(), QImage::Format_ARGB32_Premultiplied);
 	image.fill(Qt::transparent);
 	QPainter painter(&image);
-	surface.paint(card, RoundedRole::Card, painter);
+	RoundedSurface::paint(card, RoundedRole::Card, painter);
 	painter.end();
 	const QColor cardColor = image.pixelColor(card->width()/2, card->height()/2);
 	for (QLabel *label : card->findChildren<QLabel *>()) {
@@ -660,13 +715,12 @@ void dialogGlassContrast(bool dark)
 		auto *surface = dialog->findChild<QWidget *>("AppDialogSurface");
 		if (!surface) surface = dialog->findChild<QWidget *>("PreviewSurface");
 		require(surface, "Dialog surface missing");
-		RoundedSurface paint;
 		for (bool active : {false, true, false}) {
 			dialog->setProperty("pastesDialogBackdrop", active);
 			QImage tint(surface->size(), QImage::Format_ARGB32_Premultiplied);
 			tint.fill(Qt::transparent);
 			QPainter painter(&tint);
-			paint.paint(surface, RoundedRole::Preview, painter);
+			RoundedSurface::paint(surface, RoundedRole::Preview, painter);
 			painter.end();
 			const QColor center = tint.pixelColor(tint.width()/2, tint.height()/2);
 			require(active ? center.alpha() < 192 : center.alpha() == 255,
@@ -725,6 +779,7 @@ int main(int argc, char **argv)
 	failures += runTest("dismissal clears search and restores unfiltered history", dismissalClearsSearch);
 	failures += runTest("normal opening clears search and preserves favorites", openingClearsSearchPreservesFavorites);
 	failures += runTest("delayed history load preserves window state and focus", historyLoadKeepsWindowState);
+	failures += runTest("cards share surfaces only across matching paint states", sharedCardSurfaces);
 	failures += runTest("backdrop activation and fallback preserve readable surfaces", backdropUsesOpaqueFallback);
 	failures += runTest("light theme text remains readable over black and white backgrounds", lightThemeTextContrast);
 	failures += runTest("application dialogs hide history and block reopening", appDialogsHideHistory);
