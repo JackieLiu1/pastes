@@ -92,7 +92,8 @@ bool ClipboardController::copy(const ItemData &entry, bool plainText)
 {
 	if (!entry.mimeData || (plainText && !entry.mimeData->hasText())) return false;
 	auto mime = plainText ? std::make_unique<QMimeData>() :
-		ClipboardData::duplicate(entry.mimeData.get());
+		ClipboardData::clipboardSnapshot(entry.mimeData.get());
+	if (!mime) return false;
 	if (plainText) mime->setText(entry.mimeData->text());
 	/* Preserve source identity without exporting an extra MIME format. */
 	mime->setProperty(sourceIconProperty, entry.icon);

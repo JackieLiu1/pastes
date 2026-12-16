@@ -47,6 +47,7 @@ struct Record {
 	FavoriteDetails favoriteDetails;
 	QJsonObject document;
 };
+Snapshot metadata(const ItemData &entry);
 Snapshot snapshot(const ItemData &entry);
 HistoryEntry materialize(const Snapshot &value);
 QJsonObject encode(Snapshot value, QString *error);

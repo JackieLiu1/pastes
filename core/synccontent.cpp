@@ -33,10 +33,9 @@ QImage readImage(const QByteArray &bytes, qint64 maxPixels)
 	return reader.read();
 }
 } // namespace
-Snapshot snapshot(const ItemData &entry)
+Snapshot metadata(const ItemData &entry)
 {
 	Snapshot value;
-	const auto &mime = *entry.mimeData;
 	value.events = entry.events;
 	value.md5 = entry.md5;
 	value.time = entry.time;
@@ -44,10 +43,18 @@ Snapshot snapshot(const ItemData &entry)
 	value.favorite = entry.favorite;
 	value.favoriteModified = entry.favoriteModified;
 	value.favoriteDetails = entry.favoriteDetails;
+	return value;
+}
+
+Snapshot snapshot(const ItemData &entry)
+{
+	auto value = metadata(entry);
+	const auto &mime = *entry.mimeData;
 	if (ClipboardContent::prefersImage(mime)) {
 		value.kind = "image";
 		value.png = ClipboardData::storedImage(&mime);
-		if (value.png.isEmpty()) value.image = qvariant_cast<QImage>(mime.imageData());
+		if (value.png.isEmpty() && !ClipboardData::isDeferred(&mime))
+			value.image = qvariant_cast<QImage>(mime.imageData());
 	} else if (mime.hasUrls() && !mime.urls().isEmpty()) {
 		for (const QUrl &url : mime.urls()) {
 			if (url.isLocalFile() || (url.scheme() != "https" && url.scheme() != "http")) return {};
@@ -61,7 +68,8 @@ Snapshot snapshot(const ItemData &entry)
 	} else if (mime.hasImage()) {
 		value.kind = "image";
 		value.png = ClipboardData::storedImage(&mime);
-		if (value.png.isEmpty()) value.image = qvariant_cast<QImage>(mime.imageData());
+		if (value.png.isEmpty() && !ClipboardData::isDeferred(&mime))
+			value.image = qvariant_cast<QImage>(mime.imageData());
 	} else if (!mime.text().trimmed().isEmpty()) {
 		value.kind = "text";
 		value.text = mime.text();

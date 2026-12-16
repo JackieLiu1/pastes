@@ -4,6 +4,8 @@
 #include "core/historypolicy.h"
 
 #include <QBuffer>
+#include <QImageReader>
+#include <QPointer>
 #include <QJsonDocument>
 #include <QDir>
 #include <QFileInfo>
@@ -86,9 +88,28 @@ public slots:
 
 	void close(void)
 	{
+		/* A clipboard selection or an independent preview can outlive us. */
+		for (const auto &weak : std::as_const(m_images)) {
+			if (auto image = weak.toStrongRef()) image->detached = imageBytes(*image);
+		}
+		m_images.clear();
 		m_db.close();
 		m_db = QSqlDatabase();
 		QSqlDatabase::removeDatabase(m_connection);
+	}
+
+	void readImage(ImageReadRequest request)
+	{
+		if (!request->preview) {
+			request->bytes = imageBytes(*request->image);
+			return;
+		}
+		auto &promise = *request->preview;
+		if (!promise.isCanceled()) {
+			const auto bytes = imageBytes(*request->image);
+			if (!promise.isCanceled()) promise.addResult(ClipboardData::decodePreview(bytes));
+		}
+		promise.finish();
 	}
 
 	void load(void)
@@ -96,6 +117,7 @@ public slots:
 		emit clockLoaded(m_device, m_clock);
 		QList<StoredEntry> entries;
 		QSqlQuery query(m_db);
+		query.setForwardOnly(true);
 		if (!query.exec(
 				QString::fromLatin1(entrySelect) + " order by item.time asc, item.id asc")) {
 			report(query.lastError());
@@ -103,7 +125,9 @@ public slots:
 			return;
 		}
 		while (query.next()) {
-			entries.prepend(readEntry(query));
+			auto entry = readEntry(query);
+			deferImage(entry, query.value("id").toLongLong());
+			entries.prepend(std::move(entry));
 		}
 		emit loaded(entries);
 	}
@@ -116,6 +140,10 @@ public slots:
 	}
 	void save(StoredEntry entry, HistoryWrite write, quint64 request)
 	{
+		if (entry.imageReadFailed) {
+			failCommit(request);
+			return;
+		}
 		auto removed = write.removed;
 		bool deleted = write.deleted;
 		const bool imageReplacement = entry.portable.kind == "image";
@@ -223,15 +251,19 @@ public slots:
 			failCommit(request);
 			return;
 		}
+		PendingImages pending;
 		bool ok = true;
-		for (const auto &md5 : removed)
+		for (const auto &md5 : removed) {
+			if (!preserveImages(md5, pending)) { ok = false; break; }
 			for (const auto &table : {"item", "data", "favorite", "entry_meta"}) {
 				query.prepare(
 					QStringLiteral("delete from %1 where md5=?").arg(QLatin1String(table)));
 				query.addBindValue(md5);
 				ok = query.exec() && ok;
 			}
-		if (!deleted) ok = writeEntry(entry) && ok;
+		}
+		qint64 row = 0;
+		if (!deleted && ok) ok = writeEntry(entry, row);
 		query.prepare("update event_clock set version=? where id=1");
 		query.addBindValue(SyncContent::bytes(clock.json()));
 		ok = query.exec() && ok;
@@ -248,6 +280,7 @@ public slots:
 			failCommit(request);
 			return;
 		}
+		detachImages(pending);
 		m_clock = clock;
 		if (compress && !deleted && entry.events.copy == inputCopy && !entry.encodedImage.isEmpty())
 			emit imageEncoded(
@@ -259,6 +292,7 @@ public slots:
 			entry.image = {};
 			entry.encodedImage.clear();
 		}
+		if (!deleted) deferImage(entry, row);
 		emit projected(request, entry, deleted);
 		emit committed(request, document);
 	}
@@ -327,6 +361,8 @@ public slots:
 	void remove(const QByteArray &md5)
 	{
 		if (!m_db.transaction()) { report(m_db.lastError()); return; }
+		PendingImages pending;
+		if (!preserveImages(md5, pending)) { m_db.rollback(); return; }
 		QSqlQuery query(m_db);
 		for (const QString &table : {QStringLiteral("item"), QStringLiteral("data"),
 				 QStringLiteral("favorite"), QStringLiteral("entry_meta")}) {
@@ -334,7 +370,8 @@ public slots:
 			query.bindValue(":md5", md5);
 			if (!query.exec()) { report(query.lastError()); m_db.rollback(); return; }
 		}
-		if (!m_db.commit()) { report(m_db.lastError()); m_db.rollback(); }
+		if (!m_db.commit()) { report(m_db.lastError()); m_db.rollback(); return; }
+		detachImages(pending);
 	}
 
 	void updateIcon(const QByteArray &md5, const QImage &icon)
@@ -366,6 +403,86 @@ signals:
 	void failed(QString message);
 
 private:
+	void deferImage(StoredEntry &entry, qint64 row)
+	{
+		/* Small images cost less to keep than a round trip on every use. */
+		if (row <= 0 || !entry.hasImage || entry.encodedImage.size() < 64 * 1024) return;
+		QBuffer buffer(&entry.encodedImage);
+		buffer.open(QIODevice::ReadOnly);
+		const QSize size = QImageReader(&buffer).size();
+		if (size.isEmpty()) return;
+		const auto digest = QCryptographicHash::hash(entry.encodedImage, QCryptographicHash::Sha256);
+		auto it = m_images.find(entry.md5);
+		while (it != m_images.end() && it.key() == entry.md5) {
+			const auto known = it.value().toStrongRef();
+			if (!known) {
+				it = m_images.erase(it);
+				continue;
+			}
+			if (known->row == row && known->digest == digest) {
+				entry.imageRef = known;
+				entry.encodedImage.clear();
+				return;
+			}
+			++it;
+		}
+		auto image = QSharedPointer<StoredImageRef>::create();
+		image->row = row;
+		image->size = size;
+		image->digest = digest;
+		m_images.insert(entry.md5, image.toWeakRef());
+		entry.imageRef = image;
+		entry.encodedImage.clear();
+	}
+
+	QByteArray imageBytes(const StoredImageRef &image)
+	{
+		if (!image.detached.isEmpty()) return image.detached;
+		QSqlQuery query(m_db);
+		query.prepare("select imagedata from item where id=?");
+		query.addBindValue(image.row);
+		if (!query.exec()) {
+			report(query.lastError());
+			return {};
+		}
+		if (!query.next()) {
+			emit failed(tr("Could not read the saved image."));
+			return {};
+		}
+		const auto bytes = query.value(0).toByteArray();
+		if (QCryptographicHash::hash(bytes, QCryptographicHash::Sha256) != image.digest) {
+			emit failed(tr("Could not read the saved image."));
+			return {};
+		}
+		return bytes;
+	}
+
+	using PendingImages = QHash<QByteArray, QList<QPair<QSharedPointer<StoredImageRef>, QByteArray>>>;
+
+	bool preserveImages(const QByteArray &md5, PendingImages &pending)
+	{
+		/* Replacements can reuse an MD5. Retain the original only for live
+		 * readers, and keep their references disk-backed on rollback. */
+		if (pending.contains(md5) || !m_images.contains(md5)) return true;
+		auto &saved = pending[md5];
+		for (const auto &weak : m_images.values(md5)) {
+			if (auto image = weak.toStrongRef()) {
+				const auto bytes = imageBytes(*image);
+				if (bytes.isEmpty()) return false;
+				saved.append({image, bytes});
+			}
+		}
+		return true;
+	}
+
+	void detachImages(const PendingImages &pending)
+	{
+		for (auto it = pending.cbegin(); it != pending.cend(); ++it) {
+			for (const auto &saved : it.value()) saved.first->detached = saved.second;
+			m_images.remove(it.key());
+		}
+	}
+
 	StoredEntry readEntry(QSqlQuery &query)
 	{
 		StoredEntry entry;
@@ -510,7 +627,7 @@ private:
 		emit failed(message);
 		emit commitFailed(request, message);
 	}
-	bool writeEntry(const StoredEntry &entry)
+	bool writeEntry(const StoredEntry &entry, qint64 &row)
 	{
 		QSqlQuery query(m_db);
 		query.prepare("insert into item(md5,imagedata,icondata,time) values(?,?,?,?)");
@@ -522,6 +639,7 @@ private:
 			report(query.lastError());
 			return false;
 		}
+		row = query.lastInsertId().toLongLong();
 		for (const auto &format : entry.formats) {
 			query.prepare("insert into data(md5,formats,format_data) values(?,?,?)");
 			query.addBindValue(entry.md5);
@@ -565,12 +683,14 @@ private:
 	QString m_path;
 	QString m_connection;
 	QSqlDatabase m_db;
+	QMultiHash<QByteArray, QWeakPointer<StoredImageRef>> m_images;
 };
 
 Database::Database(const QString &path, QObject *parent)
 	: HistoryRepository(parent), m_worker(new Worker(path)), m_thread(new QThread(this))
 {
 	qRegisterMetaType<StoredEntry>();
+	qRegisterMetaType<ImageReadRequest>();
 	qRegisterMetaType<HistoryWrite>();
 	qRegisterMetaType<EventVersion>();
 	qRegisterMetaType<QList<SyncContent::JournalRecord>>();
@@ -589,7 +709,7 @@ Database::Database(const QString &path, QObject *parent)
 	connect(
 		m_worker, &Worker::projected, this,
 		[this](quint64 request, const StoredEntry &entry, bool deleted) {
-			emit projected(request, entry.materialize(), deleted);
+			emit projected(request, materialize(entry), deleted);
 		},
 		Qt::QueuedConnection);
 	connect(
@@ -606,6 +726,8 @@ Database::Database(const QString &path, QObject *parent)
 		Qt::QueuedConnection);
 	connect(m_worker, &Worker::syncWarning, this, &HistoryRepository::syncWarning,
 		Qt::QueuedConnection);
+	connect(this, &Database::previewRequested, m_worker, &Worker::readImage, Qt::QueuedConnection);
+	connect(this, &Database::imageRequested, m_worker, &Worker::readImage, Qt::BlockingQueuedConnection);
 	connect(this, &Database::loadRequested, m_worker, &Worker::load, Qt::QueuedConnection);
 	connect(this, &Database::insertRequested, m_worker, &Worker::insert, Qt::QueuedConnection);
 	connect(this, &Database::removeRequested, m_worker, &Worker::remove, Qt::QueuedConnection);
@@ -614,12 +736,42 @@ Database::Database(const QString &path, QObject *parent)
 	connect(m_worker, &Worker::loaded, this, [this](const QList<StoredEntry> &stored) {
 		QList<HistoryEntry> entries;
 		entries.reserve(stored.size());
-		for (const StoredEntry &entry : stored) entries.append(entry.materialize());
+		for (const StoredEntry &entry : stored) entries.append(materialize(entry));
 		emit loaded(entries);
 	}, Qt::QueuedConnection);
 	connect(m_worker, &Worker::imageEncoded, this, &HistoryRepository::imageEncoded, Qt::QueuedConnection);
 	connect(m_worker, &Worker::failed, this, &HistoryRepository::failed, Qt::QueuedConnection);
 	m_thread->start();
+}
+
+HistoryEntry Database::materialize(const StoredEntry &entry)
+{
+	auto result = entry.materialize();
+	if (const auto &image = entry.imageRef) {
+		const QPointer<Database> owner(this);
+		ClipboardData::ImageSource source;
+		source.size = image->size;
+		source.digest = image->digest;
+		source.read = [owner, image] {
+			if (!owner) return image->detached;
+			auto request = ImageReadRequest::create();
+			request->image = image;
+			emit owner->imageRequested(request);
+			return request->bytes;
+		};
+		source.preview = [owner, image]() -> QFuture<QImage> {
+			if (!owner) return {};
+			auto request = ImageReadRequest::create();
+			request->image = image;
+			request->preview = QSharedPointer<QPromise<QImage>>::create();
+			request->preview->start();
+			auto future = request->preview->future();
+			emit owner->previewRequested(request);
+			return future;
+		};
+		result->mimeData = ClipboardData::withImageSource(result->mimeData.get(), source);
+	}
+	return result;
 }
 
 Database::~Database()

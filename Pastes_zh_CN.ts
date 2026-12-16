@@ -4,6 +4,12 @@
 <context>
     <name>Database::Worker</name>
     <message>
+        <location filename="storage/database.cpp" line="449"/>
+        <location filename="storage/database.cpp" line="454"/>
+        <source>Could not read the saved image.</source>
+        <translation>无法读取已保存的图片。</translation>
+    </message>
+    <message>
         <location filename="storage/database.cpp" line="444"/>
         <source>Could not save clipboard history.</source>
         <translation>无法保存剪贴板历史。</translation>

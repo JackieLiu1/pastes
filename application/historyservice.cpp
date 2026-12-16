@@ -4,7 +4,6 @@
 #include "core/historypolicy.h"
 #include "core/sourceicon.h"
 #include "core/synccontent.h"
-#include <QCryptographicHash>
 #include <QJsonDocument>
 #include <utility>
 #include <algorithm>
@@ -25,8 +24,8 @@ void normalize(const HistoryEntry &entry)
 }
 bool inheritFavorite(const HistoryEntry &entry, const HistoryEntry &previous)
 {
-	const auto old = SyncContent::snapshot(*entry);
-	const auto merged = SyncContent::merge(old, SyncContent::snapshot(*previous));
+	const auto old = SyncContent::metadata(*entry);
+	const auto merged = SyncContent::merge(old, SyncContent::metadata(*previous));
 	entry->icon = merged.icon;
 	entry->events = merged.events;
 	entry->favorite = merged.favorite;
@@ -54,10 +53,15 @@ HistoryService::HistoryService(HistoryRepository &repository, QObject *parent)
 			if (!m_writes.contains(request)) return;
 			if (!entry->contentKey.isEmpty()) m_contentKeys[entry->md5] = entry->contentKey;
 			const auto &pending = m_writes[request];
+			if (!deleted && ClipboardData::isDeferred(entry->mimeData.get())) {
+				const auto current = find(pending.entry->id);
+				if (current && current->events.copy == entry->events.copy)
+					ClipboardData::shareImageSource(current->mimeData.get(), entry->mimeData.get());
+			}
 			auto replaced = pending.removed;
 			if (!pending.entry->md5.isEmpty()) replaced.append(pending.entry->md5);
 			mergeIncoming(deleted ? HistoryEntry() : entry, replaced, entry->events,
-				entry->contentKey, {}, {}, SyncContent::snapshot(*entry), false);
+				entry->contentKey, {}, {}, SyncContent::metadata(*entry), false);
 		});
 	connect(&m_repository, &HistoryRepository::committed, this,
 		[this](quint64 request, const QByteArray &document) {
@@ -99,7 +103,8 @@ HistoryService::HistoryService(HistoryRepository &repository, QObject *parent)
 	connect(&m_repository, &HistoryRepository::imageEncoded, this,
 		[this](quint64 request, const QByteArray &encoded, int format, qreal ratio) {
 		const HistoryEntry entry = find(m_imageRequests.take(request));
-		if (!entry || !ClipboardData::storedImage(entry->mimeData.get()).isEmpty()) return;
+		if (!entry || ClipboardData::isDeferred(entry->mimeData.get()) ||
+			!ClipboardData::storedImage(entry->mimeData.get()).isEmpty()) return;
 		entry->mimeData = ClipboardData::withStoredImage(entry->mimeData.get(), encoded, format, ratio);
 	});
 }
@@ -126,12 +131,11 @@ void HistoryService::acceptLoaded(const QList<HistoryEntry> &entries)
 			m_repository.remove(entry->md5);
 			continue;
 		}
-		const QByteArray image = ClipboardContent::prefersImage(*entry->mimeData) ?
-			ClipboardData::storedImage(entry->mimeData.get()) : QByteArray();
-		if (!image.isEmpty()) {
+		const QByteArray key = ClipboardContent::prefersImage(*entry->mimeData) ?
+			ClipboardData::storedDigest(entry->mimeData.get()) : QByteArray();
+		if (!key.isEmpty()) {
 			/* Collapse identical stored originals without decoding history on
 			 * startup. A later capture compares pixels only at matching sizes. */
-			const QByteArray key = QCryptographicHash::hash(image, QCryptographicHash::Sha256);
 			const HistoryEntry previous = storedImages.value(key);
 			if (previous) {
 				if (entry->events.copy > previous->events.copy) {

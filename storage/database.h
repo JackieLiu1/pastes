@@ -30,12 +30,15 @@ signals:
 	void outboxRequested(QString account, quint64 token, QSet<QString> known);
 	void publishedRequested(QString account, QString id);
 	void loadRequested(void);
+	void imageRequested(ImageReadRequest request);
+	void previewRequested(ImageReadRequest request);
 	void insertRequested(StoredEntry entry, quint64 request);
 	void removeRequested(QByteArray md5);
 	void updateIconRequested(QByteArray md5, QImage icon);
 	void updateFavoriteRequested(QByteArray md5, bool favorite, qint64 modified, FavoriteDetails details);
 
 private:
+	HistoryEntry materialize(const StoredEntry &entry);
 	class Worker;
 	Worker *m_worker;
 	QThread *m_thread;

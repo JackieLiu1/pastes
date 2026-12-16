@@ -17,9 +17,12 @@ StoredEntry StoredEntry::snapshot(const ItemData &entry)
 		result.formats.append({format, entry.mimeData->data(format)});
 	result.hasImage = entry.mimeData->hasImage();
 	if (result.hasImage) {
-		result.encodedImage = ClipboardData::storedImage(entry.mimeData.get());
-		if (result.encodedImage.isEmpty())
-			result.image = qvariant_cast<QImage>(entry.mimeData->imageData());
+		result.encodedImage = result.portable.kind == "image" ? result.portable.png :
+			ClipboardData::storedImage(entry.mimeData.get());
+		if (result.encodedImage.isEmpty()) {
+			result.imageReadFailed = ClipboardData::isDeferred(entry.mimeData.get());
+			if (!result.imageReadFailed) result.image = qvariant_cast<QImage>(entry.mimeData->imageData());
+		}
 	}
 	return result;
 }

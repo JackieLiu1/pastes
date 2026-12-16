@@ -237,6 +237,88 @@ void imagesAndConnections(void)
 	require(read(second).isEmpty(), "Independent repositories shared a connection");
 }
 
+void deferredOriginals(void)
+{
+	QTemporaryDir directory;
+	const auto path = directory.filePath("large-images.db");
+	QImage pixels(320, 200, QImage::Format_RGB32);
+	quint32 seed = 17;
+	for (int y = 0; y < pixels.height(); ++y) {
+		auto *row = reinterpret_cast<QRgb *>(pixels.scanLine(y));
+		for (int x = 0; x < pixels.width(); ++x) {
+			seed = seed * 1664525u + 1013904223u;
+			row[x] = (seed >> 8) | 0xff000000u;
+		}
+	}
+	pixels.setDevicePixelRatio(2);
+	auto capture = HistoryEntry::create();
+	capture->mimeData = std::make_unique<QMimeData>();
+	capture->mimeData->setImageData(pixels);
+	capture->md5 = ClipboardContent::fingerprint(*capture->mimeData);
+	capture->time = QDateTime::currentDateTime();
+	QByteArray bytes;
+	std::unique_ptr<QMimeData> clipboard;
+	{
+		Database repository(path);
+		HistoryService history(repository);
+		bool loaded = false;
+		QObject::connect(&history, &HistoryService::loaded, &history, [&] { loaded = true; });
+		history.load();
+		waitUntil([&] { return loaded; });
+		history.record(capture);
+		auto flush = [&] {
+			waitUntil([&] { return !history.hasInFlightWrites(); });
+			require(!history.hasPersistenceFailures(), "Large image transaction failed");
+		};
+		flush();
+		const auto *mime = capture->mimeData.get();
+		require(ClipboardData::isDeferred(mime), "Committed original stayed in memory");
+		require(ClipboardData::imageSize(mime) == pixels.size(), "Stored image size changed");
+		bytes = ClipboardData::storedImage(mime);
+		require(bytes.size() > 65536, "Test PNG is too small");
+		clipboard = ClipboardData::clipboardSnapshot(mime);
+		require(clipboard && !ClipboardData::isDeferred(clipboard.get()), "Clipboard borrowed the repository");
+		const auto restored = qvariant_cast<QImage>(clipboard->imageData());
+		require(restored == pixels && restored.devicePixelRatio() == 2, "Original pixels or scale changed");
+		auto preview = ClipboardData::requestPreview(mime);
+		require(preview.isValid() && preview.result().size() == pixels.size(), "Deferred preview failed");
+		require(history.remove(capture->id), "Image deletion failed");
+		flush();
+		require(ClipboardData::storedImage(capture->mimeData.get()) == bytes, "Delete lost the undo image");
+		const auto undo = history.undo();
+		flush();
+		require(undo.inserted && ClipboardData::isDeferred(undo.entry->mimeData.get()) &&
+			ClipboardData::storedImage(undo.entry->mimeData.get()) == bytes, "Undo changed the original");
+	}
+	HistoryEntry survivor;
+	QByteArray newer;
+	{
+		Database repository(path);
+		const auto entries = read(repository);
+		require(entries.size() == 1 && ClipboardData::isDeferred(entries.first()->mimeData.get()),
+			"Reopening loaded the entire original");
+		auto old = cloneEntry(*entries.first());
+		auto replacement = HistoryEntry::create();
+		replacement->md5 = old->md5;
+		replacement->time = QDateTime::currentDateTime();
+		replacement->mimeData = std::make_unique<QMimeData>();
+		pixels.invertPixels();
+		replacement->mimeData->setImageData(pixels);
+		HistoryWrite write;
+		write.publish = false;
+		write.removed = {old->md5};
+		repository.save(replacement, write);
+		const auto saved = read(repository);
+		require(saved.size() == 1, "Same-hash replacement created extra rows");
+		survivor = saved.first();
+		newer = ClipboardData::storedImage(survivor->mimeData.get());
+		require(!newer.isEmpty() && newer != bytes && ClipboardData::storedImage(old->mimeData.get()) == bytes,
+			"An outstanding snapshot followed a replacement with the same MD5");
+	}
+	require(ClipboardData::storedImage(survivor->mimeData.get()) == newer &&
+		ClipboardData::storedImage(clipboard.get()) == bytes, "Repository shutdown invalidated a snapshot");
+}
+
 void sourceIconResolution(void)
 {
 	QTemporaryDir directory;
@@ -378,6 +460,7 @@ int main(int argc, char **argv)
 	failures += runTest("favorite snapshots, metadata updates and shutdown", favoritesPersistence);
 	failures += runTest("legacy favorite metadata table upgrades without data loss", legacyFavoriteMigration);
 	failures += runTest("legacy content lookup keeps ordering and bytes with an index", legacyContentIndex);
+	failures += runTest("deferred originals survive copy, undo, replacement and shutdown", deferredOriginals);
 	failures += runTest("encoded images and independent connections", imagesAndConnections);
 	failures += runTest("source icon pixels survive insert, update and restart", sourceIconResolution);
 	failures += runTest("image duplicates collapse durably after restart", imageDuplicateRestart);
