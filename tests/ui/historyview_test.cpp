@@ -77,6 +77,56 @@ void viewCommands(void)
 }
 
 
+void virtualHistoryCards(void)
+{
+	MemoryRepository repository;
+	HistoryService history(repository);
+	QWidget window;
+	window.setAttribute(Qt::WA_DontShowOnScreen);
+	window.resize(1200, 420);
+	HistoryView view(history, &window);
+	QVBoxLayout layout(&window);
+	layout.addWidget(&view);
+	QList<HistoryEntry> entries;
+	for (int i = 0; i < 512; ++i) entries.append(textEntry(QString("record %1").arg(i)));
+	history.load();
+	repository.finishLoad(entries);
+	window.show();
+	auto *list = view.findChild<QListWidget *>();
+	list->doItemsLayout();
+	auto card = [&](int row) { return qobject_cast<PasteItem *>(list->itemWidget(list->item(row))); };
+	require(list->count() == entries.size() && card(0) && !card(400), "History created offscreen cards");
+	const auto selected = list->currentItem();
+	for (int row : {75, 328, 45, 211, 511, 0}) {
+		list->scrollToItem(list->item(row), QAbstractItemView::PositionAtCenter);
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		require(list->currentItem() == selected && card(0), "Pointer browsing changed keyboard selection");
+		require(list->findChildren<PasteItem *>().size() < 30, "Old cards accumulated while browsing");
+		require(card(row) && card(row)->entry() == entries.at(row), "Scrolling bound the wrong entry");
+		for (int i = 0; i < list->count(); ++i) {
+			const auto rect = list->visualItemRect(list->item(i));
+			if (!rect.intersects(list->viewport()->rect())) continue;
+			require(card(i) && card(i)->geometry() == rect && card(i)->entry() == entries.at(i),
+				"Visible card and click target diverged");
+		}
+	}
+	require(!card(400), "An offscreen card remained mounted");
+	history.setFavorite(entries[400]->id, true);
+	history.setFavoriteName(entries[400]->id, "far match");
+	auto *search = view.findChild<LineEdit *>();
+	search->setText("far match");
+	require(card(400) && list->currentRow() == 400, "Search missed an unmounted favorite");
+	HistoryEntry copied;
+	QObject::connect(&view, &HistoryView::copyRequested, &view,
+		[&](HistoryEntry entry, bool, bool) { copied = entry; });
+	card(400)->copyData();
+	require(copied == entries[400], "Filtered card copied the wrong entry");
+	search->clear();
+	history.discard(entries[310]->id);
+	list->scrollToItem(list->item(399));
+	require(card(399) && card(399)->entry() == copied, "Removing an unmounted row broke selection");
+}
+
 void favoritesFilter(void)
 {
 	MemoryRepository repository; HistoryService history(repository);
@@ -1527,6 +1577,7 @@ int main(int argc, char **argv)
 		return failures ? 1 : 0;
 	}
 	int failures = runTest("history view commands, filtering and ownership", viewCommands);
+	failures += runTest("large histories mount only visible cards and navigation targets", virtualHistoryCards);
 	failures += runTest("pointer direction, cancellation and immediate undo", pointerCommands);
 	failures += runTest("favorite stars, filters, selection and quick paste", favoritesFilter);
 	failures += runTest("synced items preserve selection and search", syncedSelection);

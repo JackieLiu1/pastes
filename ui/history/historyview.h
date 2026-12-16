@@ -58,7 +58,9 @@ private:
 	void sortCards(void);
 	void moveFavorite(PasteItem *card, bool left);
 	void updateEntry(EntryId id);
-	bool matchesFilter(PasteItem *card) const;
+	bool matchesFilter(QListWidgetItem *item, const QString &query) const;
+	PasteItem *bindCard(QListWidgetItem *item);
+	void refreshCards(void);
 	void setupShortcuts(void);
 	void addEntry(HistoryEntry entry, int row, HistoryChange change);
 	void removeEntry(EntryId id, HistoryChange change);
@@ -67,7 +69,6 @@ private:
 	void updateUndoState(void);
 	void updateSummary(void);
 	void updateShortcutHint(void);
-	void resetItemTabOrder(void);
 	void moveSelection(bool previous, bool wrap);
 	void selectBoundary(bool first);
 	void pasteNumberedItem(int number, bool plainText);
@@ -86,7 +87,10 @@ private:
 	bool m_syncCardFocus = false;
 	const char *m_selectionCause = nullptr;
 	mutable Platform::DiagnosticLog m_focusLog{Platform::DiagnosticLog::focusPath()};
+	QHash<EntryId, QListWidgetItem *> m_items;
+	QList<QListWidgetItem *> m_filtered;
 	QHash<EntryId, QPointer<PasteItem>> m_cards;
+	bool m_refreshing = false;
 	QHash<EntryId, EventVersion> m_replacedCopies;
 	QSet<EntryId> m_unseenCopies;
 	QHash<EntryId, quint64> m_dismissals;

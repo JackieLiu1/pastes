@@ -15,16 +15,28 @@
 #include <QMimeData>
 #include <QDebug>
 
+/* Keep the display choice independent of the lifetime of a card widget.
+ * In particular, a filtered-out row must remain searchable and copyable. */
+struct CardContent
+{
+	enum Kind { Invalid, Text, RichText, Files, Bitmap, Empty };
+	HistoryEntry entry;
+	Kind kind = Invalid;
+	QSize imageSize;
+	bool trim = true;
+
+	static CardContent describe(const HistoryEntry &entry, bool loaded);
+	QString searchText(void) const;
+};
+
 class PasteItem : public QWidget
 {
 	Q_OBJECT
 public:
 	explicit PasteItem(QWidget *parent = nullptr, QListWidgetItem *item = nullptr);
 	bool setEntry(const HistoryEntry &entry, bool loaded = false);
-	const HistoryEntry &entry(void) const { return m_entry; }
-	void setPlainText(QString);
-	void setRichText(QString richText, QString plainText);
-	bool setUrls(QList<QUrl> &);
+	void bind(const CardContent &content);
+	const HistoryEntry &entry(void) const { return m_content.entry; }
 	void setIcon(QPixmap);
 	void setTime(QDateTime &);
 	void updateFavorite(void);
@@ -37,10 +49,7 @@ public:
 	QPixmap beginSwipe(void);
 	void endSwipe(void);
 
-	const QString &text(void)
-	{
-		return m_text;
-	}
+	QString text(void) const { return m_content.searchText(); }
 
 	QListWidgetItem *widgetItem(void)
 	{
@@ -55,8 +64,10 @@ protected:
 	void contextMenuEvent(QContextMenuEvent *event);
 
 private:
+	void setPlainText(QString);
+	void setRichText(QString richText, QString plainText);
+	bool setUrls(QList<QUrl> &);
 	void setCardKind(const char *kind);
-	bool setImage(void);
 	bool setPathPreview(const QString &text);
 	QWidget				*m_frame;
 	QGraphicsDropShadowEffect	*m_frame_effect;
@@ -65,13 +76,12 @@ private:
 	Barnner				*m_barnner;
 	StackedWidget			*m_context;
 	QLabel				*m_quick_paste_number;
+	int m_number = 0;
 
 	/* scroll list widget item */
 	QListWidgetItem			*m_listwidget_item;
 
-	/* text for search */
-	QString				m_text;
-	HistoryEntry m_entry;
+	CardContent m_content;
 	bool m_moveLeft = false;
 	bool m_moveRight = false;
 

@@ -18,6 +18,7 @@
 #include <QScopedValueRollback>
 #include <QSettings>
 #include <QShortcut>
+#include <QStyle>
 #include <QVBoxLayout>
 
 Q_LOGGING_CATEGORY(historyFocusLog, "pastes.focus", QtInfoMsg)
@@ -42,6 +43,8 @@ QString focusDescription(QWidget *widget, QListWidget *list)
 class HistoryListItem final : public QListWidgetItem
 {
 public:
+	CardContent content;
+	int number = 0;
 	int category = 0;
 	qint64 position = 0;
 	QByteArray identity;
@@ -52,6 +55,11 @@ public:
 		return position != item.position ? position < item.position : identity < item.identity;
 	}
 };
+
+HistoryListItem *rowData(QListWidgetItem *item)
+{
+	return static_cast<HistoryListItem *>(item);
+}
 
 class HistoryList final : public QListWidget
 {
@@ -101,18 +109,19 @@ HistoryView::HistoryView(HistoryService &history, QWidget *window)
 	connect(&m_history, &HistoryService::entryRemoved, this, &HistoryView::removeEntry);
 	connect(&m_history, &HistoryService::entryReplacing, this, [this](EntryId previous, EntryId replacement) {
 		QScopedValueRollback<const char *> cause(m_selectionCause, "sync.replace");
-		PasteItem *card = m_cards.value(previous);
-		if (!card) return;
-		m_replacedCopies[replacement] = qMax(m_replacedCopies.value(replacement), card->entry()->events.copy);
+		auto *item = rowData(m_items.value(previous));
+		if (!item) return;
+		m_replacedCopies[replacement] = qMax(m_replacedCopies.value(replacement), item->content.entry->events.copy);
 		if (m_unseenCopies.remove(previous)) m_unseenCopies.insert(replacement);
-		if (m_list->currentItem() == card->widgetItem()) {
+		if (m_list->currentItem() == item) {
+			PasteItem *card = m_cards.value(previous);
 			m_syncScrollPosition = m_list->horizontalScrollBar()->value();
 			m_syncSelection = replacement;
 			QWidget *focused = QApplication::focusWidget();
-			m_syncCardFocus = focused == card || (focused && card->isAncestorOf(focused));
+			m_syncCardFocus = card && (focused == card || (focused && card->isAncestorOf(focused)));
 			traceFocus("sync.replaceSelected");
 		}
-		if (m_searchSelection == card->widgetItem()) m_syncSearchSelection = replacement;
+		if (m_searchSelection == item) m_syncSearchSelection = replacement;
 	});
 	connect(&m_history, &HistoryService::entryChanged, this, &HistoryView::updateEntry);
 	connect(&m_history, &HistoryService::favoriteChanged, this, [this](HistoryEntry entry) {
@@ -144,6 +153,7 @@ HistoryView::~HistoryView(void)
 	qApp->removeEventFilter(this);
 	QObject::disconnect(qApp, nullptr, this, nullptr);
 	QObject::disconnect(m_list, nullptr, this, nullptr);
+	QObject::disconnect(m_list->horizontalScrollBar(), nullptr, this, nullptr);
 }
 
 void HistoryView::traceFocus(const char *event) const
@@ -215,7 +225,6 @@ void HistoryView::moveSelection(bool prev, bool wrap)
 
 	/* Bounded by the item count: if every item is hidden (search filtered
 	 * everything out) this gives up instead of looping forever. */
-	PasteItem *widget = nullptr;
 	for (int i = 0; i < count; i++) {
 		if (prev)
 			--row;
@@ -231,15 +240,11 @@ void HistoryView::moveSelection(bool prev, bool wrap)
 		}
 
 		QListWidgetItem *item = this->m_list->item(row);
-		widget = reinterpret_cast<PasteItem *>(this->m_list->itemWidget(item));
-		if (widget && !item->isHidden())
-			break;
-	}
-
-	if (widget && !this->m_list->item(row)->isHidden()) {
-		this->m_list->setCurrentRow(row);
-		this->m_list->scrollToItem(this->m_list->item(row));
-		widget->setFocus();
+		if (item->isHidden()) continue;
+		m_list->setCurrentItem(item);
+		m_list->scrollToItem(item);
+		bindCard(item)->setFocus();
+		break;
 	}
 }
 
@@ -254,7 +259,7 @@ void HistoryView::selectBoundary(bool first)
 		if (item->isHidden()) continue;
 		m_list->setCurrentItem(item);
 		m_list->scrollToItem(item);
-		if (QWidget *card = m_list->itemWidget(item)) card->setFocus();
+		bindCard(item)->setFocus();
 		QScrollBar *bar = m_list->horizontalScrollBar();
 		bar->setValue(first ? bar->minimum() : bar->maximum());
 		traceFocus(first ? "navigation.home" : "navigation.end");
@@ -268,24 +273,19 @@ PasteItem *HistoryView::currentCard(void) const
 	if (!item || item->isHidden())
 		return nullptr;
 
-	return reinterpret_cast<PasteItem *>(this->m_list->itemWidget(item));
+	return m_cards.value(rowData(item)->content.entry->id);
 }
 
 void HistoryView::updateSummary(void)
 {
-	int visible = 0;
-	for (int i = 0; i < m_list->count(); ++i) if (!m_list->item(i)->isHidden()) ++visible;
-	int number = 0;
-	for (int i = 0; i < this->m_list->count(); ++i) {
-		QListWidgetItem *item = this->m_list->item(i);
-		PasteItem *widget = reinterpret_cast<PasteItem *>(this->m_list->itemWidget(item));
-		if (!widget)
-			continue;
-		widget->setQuickPasteNumber(item->isHidden() ? 0 : ++number);
-		widget->setFavoriteVisible(m_favoritesOnly && widget->entry()->favorite);
-		widget->setFavoriteMoves(m_favoritesOnly && !item->isHidden() && number > 1,
-			m_favoritesOnly && !item->isHidden() && number < visible);
+	m_filtered.clear();
+	for (int i = 0; i < m_list->count(); ++i) {
+		auto *item = rowData(m_list->item(i));
+		if (!item->isHidden()) m_filtered.append(item);
+		item->number = item->isHidden() ? 0 : m_filtered.size();
 	}
+	const int number = m_filtered.size();
+	refreshCards();
 	if (this->m_count) {
 		const int count = this->m_list->count();
 		this->m_count->setText(m_favoritesOnly ? QObject::tr("%1 favorites").arg(number) :
@@ -304,46 +304,33 @@ void HistoryView::updateSummary(void)
 
 void HistoryView::pasteNumberedItem(int number, bool plainText)
 {
-	int visible = 0;
-	for (int i = 0; i < this->m_list->count(); ++i) {
-		QListWidgetItem *item = this->m_list->item(i);
-		if (!item->isHidden() && ++visible == number) {
-			this->m_list->setCurrentItem(item);
-			PasteItem *widget = reinterpret_cast<PasteItem *>(this->m_list->itemWidget(item));
-			if (widget)
-				widget->copyData(plainText);
-			return;
-		}
-	}
+	if (number < 1 || number > m_filtered.size()) return;
+	auto *item = m_filtered.at(number-1);
+	m_list->setCurrentItem(item);
+	bindCard(item)->copyData(plainText);
 }
-void HistoryView::resetItemTabOrder(void)
-{
-	int count = this->m_list->count();
 
-	for (int i = 0; i < count-1; i++) {
-		QWidget *first = this->m_list->itemWidget(this->m_list->item(i));
-		QWidget *second = this->m_list->itemWidget(this->m_list->item(i+1));
-		QWidget::setTabOrder(first, second);
-	}
-}
 void HistoryView::updateEntry(EntryId id)
 {
+	auto *item = rowData(m_items.value(id));
+	if (!item) return;
 	if (PasteItem *card = m_cards.value(id)) {
-		card->setIcon(QPixmap::fromImage(card->entry()->icon));
+		card->setIcon(QPixmap::fromImage(item->content.entry->icon));
 		card->updateFavorite();
-		if (m_favoritesOnly || card->widgetItem()->isHidden() == matchesFilter(card)) {
-			cancelInteractions();
-			applyFilter();
-		}
+	}
+	if (m_favoritesOnly || item->isHidden() == matchesFilter(item, m_search->findChild<LineEdit *>()->text())) {
+		cancelInteractions();
+		applyFilter();
 	}
 }
 
-bool HistoryView::matchesFilter(PasteItem *card) const
+bool HistoryView::matchesFilter(QListWidgetItem *item, const QString &query) const
 {
-	const QString query = m_search->findChild<LineEdit *>()->text();
-	return (!m_favoritesOnly || card->entry()->favorite) &&
-		(card->text().contains(query, Qt::CaseInsensitive) ||
-		 (card->entry()->favorite && card->entry()->favoriteDetails.name.contains(query, Qt::CaseInsensitive)));
+	const auto &content = rowData(item)->content;
+	const auto &entry = content.entry;
+	return (!m_favoritesOnly || entry->favorite) &&
+		(query.isEmpty() || content.searchText().contains(query, Qt::CaseInsensitive) ||
+		 (entry->favorite && entry->favoriteDetails.name.contains(query, Qt::CaseInsensitive)));
 }
 
 void HistoryView::sortCards(void)
@@ -353,7 +340,7 @@ void HistoryView::sortCards(void)
 	for (int i = 0; i < entries.size(); ++i) rows.insert(entries[i]->id, i);
 	for (int i = 0; i < m_list->count(); ++i) {
 		auto *item = static_cast<HistoryListItem *>(m_list->item(i));
-		const auto &entry = qobject_cast<PasteItem *>(m_list->itemWidget(item))->entry();
+		const auto &entry = item->content.entry;
 		item->category = m_favoritesOnly && !entry->favorite ? 1 : 0;
 		item->position = m_favoritesOnly && entry->favorite ? entry->favoriteDetails.position : rows.value(entry->id);
 		item->identity = entry->md5;
@@ -372,7 +359,7 @@ void HistoryView::moveFavorite(PasteItem *card, bool left)
 	const int step = left ? -1 : 1;
 	for (int row = m_list->row(card->widgetItem())+step; row >= 0 && row < m_list->count(); row += step) {
 		if (m_list->item(row)->isHidden()) continue;
-		const auto neighbor = qobject_cast<PasteItem *>(m_list->itemWidget(m_list->item(row)))->entry();
+		const auto neighbor = rowData(m_list->item(row))->content.entry;
 		m_list->setCurrentItem(card->widgetItem());
 		m_history.moveFavorite(card->entry()->id, neighbor->id);
 		focusCurrent();
@@ -385,20 +372,22 @@ void HistoryView::applyFilter(bool resetSelection, bool revealSelection)
 	QScopedValueRollback<const char *> cause(m_selectionCause,
 		m_selectionCause ? m_selectionCause : (resetSelection ? "filter.reset" : "filter"));
 	traceFocus(resetSelection ? "applyFilter.reset.begin" : "applyFilter.begin");
-	sortCards();
+	const QString query = m_search->findChild<LineEdit *>()->text();
 	QWidget *focused = QApplication::focusWidget();
 	const bool cardFocused = focused && m_list->isAncestorOf(focused);
-	QListWidgetItem *first = nullptr;
-	for (int row = 0; row < m_list->count(); ++row) {
-		auto *item = m_list->item(row);
-		auto *card = qobject_cast<PasteItem *>(m_list->itemWidget(item));
-		item->setHidden(!matchesFilter(card));
-		if (!first && !item->isHidden()) first = item;
+	{
+		QScopedValueRollback<bool> guard(m_refreshing, true);
+		sortCards();
+		QListWidgetItem *first = nullptr;
+		for (int row = 0; row < m_list->count(); ++row) {
+			auto *item = m_list->item(row);
+			item->setHidden(!matchesFilter(item, query));
+			if (!first && !item->isHidden()) first = item;
+		}
+		if (resetSelection || !m_list->currentItem() || m_list->currentItem()->isHidden())
+			m_list->setCurrentItem(first);
+		if (revealSelection && m_list->currentItem()) m_list->scrollToItem(m_list->currentItem());
 	}
-	if (resetSelection || !m_list->currentItem() || m_list->currentItem()->isHidden())
-		m_list->setCurrentItem(first);
-	if (revealSelection && m_list->currentItem()) m_list->scrollToItem(m_list->currentItem());
-	resetItemTabOrder();
 	updateSummary();
 	if (cardFocused) {
 		if (revealSelection) focusCurrent();
@@ -463,6 +452,7 @@ void HistoryView::setupUi(void)
 	this->m_list->setFocusPolicy(Qt::NoFocus);
 	this->m_scroll = new ElasticScrollController(this->m_list);
 	this->m_list->viewport()->installEventFilter(this);
+	QObject::connect(m_list->horizontalScrollBar(), &QScrollBar::valueChanged, this, &HistoryView::refreshCards);
 	QObject::connect(this->m_list, &QListWidget::currentItemChanged, this,
 		[this](QListWidgetItem *current, QListWidgetItem *previous) {
 		traceFocus("currentItemChanged");
@@ -471,11 +461,7 @@ void HistoryView::setupUi(void)
 			if (widget)
 				widget->setSelected(false);
 		}
-		if (current) {
-			auto *widget = qobject_cast<PasteItem *>(this->m_list->itemWidget(current));
-			if (widget)
-				widget->setSelected(true);
-		}
+		if (current) bindCard(current)->setSelected(true);
 		this->m_list->update();
 	});
 
@@ -610,6 +596,8 @@ bool HistoryView::eventFilter(QObject *object, QEvent *event)
 	}
 	if (object == m_list->viewport() && event->type() == QEvent::Resize && m_empty)
 		m_empty->setGeometry(QRect(QPoint(), static_cast<QResizeEvent *>(event)->size()));
+	if (object == m_list->viewport() && (event->type() == QEvent::Show || event->type() == QEvent::Resize))
+		refreshCards();
 	if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
 	    m_window->isVisible() && QApplication::activeWindow() == m_window) {
 		LineEdit *search = m_search->findChild<LineEdit *>("", Qt::FindDirectChildrenOnly);
@@ -702,8 +690,7 @@ void HistoryView::focusOnShow(void)
 void HistoryView::focusEntry(const QByteArray &md5)
 {
 	for (int row = 0; row < m_list->count(); ++row) {
-		auto *card = qobject_cast<PasteItem *>(m_list->itemWidget(m_list->item(row)));
-		if (card && card->entry()->md5 == md5) {
+		if (rowData(m_list->item(row))->content.entry->md5 == md5) {
 			m_list->setCurrentRow(row);
 			if (currentCard()) currentCard()->setFocus();
 			return;
@@ -735,26 +722,16 @@ void HistoryView::updateShortcutHint(void)
 	m_hint->setText(QObject::tr("%1 Open   ·   ← → Browse   ·   Drag ↑ Delete   ·   Enter Paste   ·   Space Preview").arg(m_shortcutText));
 }
 
-void HistoryView::addEntry(HistoryEntry entry, int row, HistoryChange change)
+PasteItem *HistoryView::bindCard(QListWidgetItem *item)
 {
-	QScopedValueRollback<const char *> cause(m_selectionCause,
-		change == HistoryChange::Synced ? "sync.add" : "history.add");
-	const EventVersion replacedCopy = m_replacedCopies.take(entry->id);
-	const bool restoreSelection = entry->id == m_syncSelection;
-	const bool restoreFocus = restoreSelection && m_syncCardFocus;
-	if (restoreSelection) { m_syncSelection = 0; m_syncCardFocus = false; }
-	if (change != HistoryChange::Loaded && historyFocusLog().isDebugEnabled()) {
-		qCDebug(historyFocusLog) << "addEntry" << "change" << int(change) << "row" << row;
-		traceFocus("addEntry.begin");
-	}
-	if (change == HistoryChange::Captured || change == HistoryChange::Synced) cancelInteractions();
-	if (change == HistoryChange::Restored) m_reflow->prepare(m_list, nullptr);
-	auto *item = new HistoryListItem;
+	const auto &content = rowData(item)->content;
+	const EntryId id = content.entry->id;
+	if (auto *existing = m_cards.value(id).data()) return existing;
+	QScopedValueRollback<bool> guard(m_refreshing, true);
 	auto *card = new PasteItem(nullptr, item);
-	item->setSizeHint(cardSize());
-	m_list->insertItem(row, item);
-	m_list->setItemWidget(item, card);
-	m_cards.insert(entry->id, card);
+	m_cards.insert(id, card);
+	card->bind(content);
+	card->setSelected(item->isSelected());
 	connect(card, &PasteItem::copyRequested, this, &HistoryView::copyRequested);
 	connect(card, &PasteItem::hideWindow, this, &HistoryView::hideRequested);
 	connect(card, &PasteItem::moveFocusPrevNext, this, &HistoryView::moveSelection);
@@ -775,29 +752,108 @@ void HistoryView::addEntry(HistoryEntry entry, int row, HistoryChange change)
 	connect(card, &PasteItem::deleteRequested, this, [this, card](void) {
 		m_list->setCurrentItem(card->widgetItem()); removeCurrent();
 	});
-	if (!card->setEntry(entry, change == HistoryChange::Loaded)) {
+	m_list->setItemWidget(item, card);
+	return card;
+}
+
+void HistoryView::refreshCards(void)
+{
+	if (m_refreshing || !m_interaction) return;
+	QScopedValueRollback<bool> guard(m_refreshing, true);
+	/* Items stay in the list for selection and layout. Only the visible
+	 * range and its immediate neighbors need full widget trees. */
+	const int count = m_filtered.size();
+	const auto bounds = m_list->viewport()->rect();
+	const auto rect = [this, bounds](int index) {
+		return QStyle::visualRect(m_list->layoutDirection(), bounds,
+			m_list->visualItemRect(m_filtered.at(index)));
+	};
+	int first = 0, last = count;
+	while (first < last) {
+		const int mid = first + (last-first)/2;
+		if (rect(mid).right() < 0) first = mid+1;
+		else last = mid;
+	}
+	while (last < count) {
+		const auto area = rect(last);
+		if (area.isEmpty() || area.left() >= bounds.width()) break;
+		++last;
+	}
+	QSet<QListWidgetItem *> keep;
+	for (int i = qMax(0, first-3); i < qMin(count, last+3); ++i) keep.insert(m_filtered[i]);
+	/* Keep the quick-paste targets and the keyboard selection available
+	 * even during pointer browsing or when the panel is hidden. */
+	for (int i = 0; i < qMin(9, count); ++i) keep.insert(m_filtered[i]);
+	if (auto *current = rowData(m_list->currentItem()))
+		if (m_items.value(current->content.entry->id) == current) keep.insert(current);
+	for (auto it = m_cards.begin(); it != m_cards.end(); ) {
+		PasteItem *card = it.value();
+		if (card && (keep.contains(card->widgetItem()) || card->hasFocus() ||
+			m_interaction->isPressed(card) || m_swipe->sourceCard() == card)) {
+			++it;
+			continue;
+		}
+		it = m_cards.erase(it);
+		if (card) {
+			m_list->removeItemWidget(card->widgetItem());
+			card->hide();
+		}
+	}
+	for (auto *item : keep) {
+		auto *card = bindCard(item);
+		const int number = rowData(item)->number;
+		card->setQuickPasteNumber(number);
+		card->setFavoriteVisible(m_favoritesOnly && card->entry()->favorite);
+		card->setFavoriteMoves(m_favoritesOnly && number > 1,
+			m_favoritesOnly && number > 0 && number < count);
+	}
+}
+
+void HistoryView::addEntry(HistoryEntry entry, int row, HistoryChange change)
+{
+	QScopedValueRollback<const char *> cause(m_selectionCause,
+		change == HistoryChange::Synced ? "sync.add" : "history.add");
+	const EventVersion replacedCopy = m_replacedCopies.take(entry->id);
+	const bool restoreSelection = entry->id == m_syncSelection;
+	const bool restoreFocus = restoreSelection && m_syncCardFocus;
+	if (restoreSelection) { m_syncSelection = 0; m_syncCardFocus = false; }
+	if (change != HistoryChange::Loaded && historyFocusLog().isDebugEnabled()) {
+		qCDebug(historyFocusLog) << "addEntry" << "change" << int(change) << "row" << row;
+		traceFocus("addEntry.begin");
+	}
+	if (change == HistoryChange::Captured || change == HistoryChange::Synced) cancelInteractions();
+	if (change == HistoryChange::Restored) m_reflow->prepare(m_list, nullptr);
+	auto *item = new HistoryListItem;
+	item->content = CardContent::describe(entry, change == HistoryChange::Loaded);
+	if (item->content.kind == CardContent::Invalid) {
+		delete item;
 		m_history.discard(entry->id);
 		return;
 	}
-	item->setHidden(!matchesFilter(card));
-	/* Defer following a new leading copy until the next ordinary opening.
-	 * Replacing a payload or its metadata without a new copy is not an arrival. */
-	if (row == 0 && !m_window->isVisible() &&
-		(change == HistoryChange::Captured ||
-			(change == HistoryChange::Synced && entry->events.copy > replacedCopy)))
-		m_unseenCopies.insert(entry->id);
-	if ((change == HistoryChange::Captured || restoreSelection) && !item->isHidden())
-		m_list->setCurrentItem(item);
-	if (entry->id == m_syncSearchSelection) {
-		m_syncSearchSelection = 0;
-		m_searchSelection = item;
+	item->setSizeHint(cardSize());
+	m_items.insert(entry->id, item);
+	{
+		QScopedValueRollback<bool> guard(m_refreshing, true);
+		m_list->insertItem(row, item);
+		item->setHidden(!matchesFilter(item, m_search->findChild<LineEdit *>()->text()));
+		/* Defer following a new leading copy until the next ordinary opening.
+		 * Replacing a payload or its metadata without a new copy is not an arrival. */
+		if (row == 0 && !m_window->isVisible() &&
+			(change == HistoryChange::Captured ||
+				(change == HistoryChange::Synced && entry->events.copy > replacedCopy)))
+			m_unseenCopies.insert(entry->id);
+		if ((change == HistoryChange::Captured || restoreSelection) && !item->isHidden())
+			m_list->setCurrentItem(item);
+		if (entry->id == m_syncSearchSelection) {
+			m_syncSearchSelection = 0;
+			m_searchSelection = item;
+		}
 	}
-	card->setSelected(item->isSelected());
 	/* The loaded signal finalizes the batch once. Rebuilding navigation and
 	 * numbering for every persisted entry makes startup quadratic. */
 	if (change != HistoryChange::Loaded) {
 		applyFilter(false, change != HistoryChange::Synced);
-		if (restoreFocus && !item->isHidden()) card->setFocus();
+		if (restoreFocus && !item->isHidden()) bindCard(item)->setFocus();
 		if (restoreSelection) {
 			/* setCurrentItem also reveals its row through Qt's currentChanged
 			 * path. Finish layout, then retain the user's browsing position. */
@@ -816,29 +872,33 @@ void HistoryView::removeEntry(EntryId id, HistoryChange change)
 	m_unseenCopies.remove(id);
 	if (change == HistoryChange::Synced && currentCard() && currentCard()->entry()->id == id)
 		traceFocus("sync.removeSelected");
+	QListWidgetItem *item = m_items.take(id);
+	if (!item) return;
 	PasteItem *card = m_cards.take(id);
-	if (!card) return;
-	QListWidgetItem *item = card->widgetItem();
+	m_filtered.removeOne(item);
 	const int row = m_list->row(item);
 	if (m_searchSelection == item) m_searchSelection = nullptr;
 	const bool animate = change == HistoryChange::Deleted;
-	if (!animate || m_interaction->isPressed(card) || m_swipe->sourceCard() == card) cancelInteractions();
-	if (animate) m_reflow->prepare(m_list, card);
-	m_list->removeItemWidget(item);
-	delete item;
-	card->hide();
-	card->deleteLater();
-	if (animate) {
-		int next = -1;
-		for (int i = row; i < m_list->count(); ++i)
-			if (!m_list->item(i)->isHidden()) { next = i; break; }
-		for (int i = qMin(row-1, m_list->count()-1); next < 0 && i >= 0; --i)
-			if (!m_list->item(i)->isHidden()) { next = i; break; }
-		m_list->setCurrentRow(next);
-		if (next >= 0) m_list->itemWidget(m_list->item(next))->setFocus();
-		else setFocus();
+	{
+		QScopedValueRollback<bool> guard(m_refreshing, true);
+		if (!animate || (card && (m_interaction->isPressed(card) || m_swipe->sourceCard() == card))) cancelInteractions();
+		if (animate) m_reflow->prepare(m_list, card);
+		if (card) {
+			m_list->removeItemWidget(item);
+			card->hide();
+		}
+		delete item;
+		if (animate) {
+			int next = -1;
+			for (int i = row; i < m_list->count(); ++i)
+				if (!m_list->item(i)->isHidden()) { next = i; break; }
+			for (int i = qMin(row-1, m_list->count()-1); next < 0 && i >= 0; --i)
+				if (!m_list->item(i)->isHidden()) { next = i; break; }
+			m_list->setCurrentRow(next);
+			if (next >= 0) bindCard(m_list->item(next))->setFocus();
+			else setFocus();
+		}
 	}
-	resetItemTabOrder();
 	updateSummary();
 	emit countChanged();
 	if (animate) { layout()->activate(); m_reflow->animate(); }
@@ -869,7 +929,8 @@ void HistoryView::undo(void)
 	if (m_swipe->sourceCard()) m_swipe->cancel();
 	const quint64 dismissal = m_dismissals.take(m_history.nextUndoId());
 	const auto result = m_history.undo();
-	PasteItem *restored = result.entry ? m_cards.value(result.entry->id).data() : nullptr;
+	auto *restoredItem = result.entry ? m_items.value(result.entry->id) : nullptr;
+	PasteItem *restored = restoredItem ? bindCard(restoredItem) : nullptr;
 	if (restored && !restored->widgetItem()->isHidden()) {
 		m_list->setCurrentItem(restored->widgetItem());
 		m_list->scrollToItem(restored->widgetItem());

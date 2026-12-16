@@ -74,7 +74,10 @@ void PasteItem::setSelected(bool selected)
 
 void PasteItem::setQuickPasteNumber(int number)
 {
-	if (number < 1 || number > 9) {
+	if (number < 1 || number > 9) number = 0;
+	if (m_number == number) return;
+	m_number = number;
+	if (!number) {
 		m_quick_paste_number->hide();
 		return;
 	}
@@ -113,23 +116,11 @@ void PasteItem::endSwipe(void)
 	m_frame->show();
 }
 
-bool PasteItem::setImage(void)
-{
-	/* For stored images only the header is needed to bind the card. */
-	const QSize size = ClipboardData::imageSize(m_entry->mimeData.get());
-	if (size.isEmpty()) return false;
-	m_context->setImage(m_entry, size);
-	this->m_barnner->setTitle(QObject::tr("Image"));
-	this->setCardKind("image");
-	return true;
-}
-
 void PasteItem::setPlainText(QString s)
 {
 	if (this->setPathPreview(s))
 		return;
 	m_context->setText(s);
-	m_text = s;
 
 	if (s.startsWith("http://") || s.startsWith("ftp://") || s.startsWith("https://")) {
 		this->m_barnner->setTitle(QObject::tr("Link"));
@@ -150,7 +141,6 @@ void PasteItem::setRichText(QString richText, QString plainText)
 	if (this->setPathPreview(plainText))
 		return;
 	m_context->setRichText(richText, plainText);
-	m_text = plainText;
 
 	if (plainText.startsWith("http://") || plainText.startsWith("ftp://") || plainText.startsWith("https://")) {
 		this->m_barnner->setTitle(QObject::tr("Link"));
@@ -172,17 +162,12 @@ bool PasteItem::setPathPreview(const QString &text)
 	QList<QUrl> urls{url};
 	if (!this->setUrls(urls))
 		return false;
-	/* A path preview must still search and paste as the copied text. */
-	this->m_text = text;
 	this->m_barnner->setTitle(QObject::tr("File path"));
 	return true;
 }
 
 bool PasteItem::setUrls(QList<QUrl> &urls)
 {
-	for (auto &url : urls) {
-		m_text += url.toString();
-	}
 	if (!m_context->setUrls(urls))
 		return false;
 
@@ -252,7 +237,7 @@ void PasteItem::keyPressEvent(QKeyEvent *event)
 		emit this->deleteRequested();
 		return;
 	case Qt::Key_F2:
-		if (m_entry && m_entry->favorite) { emit renameFavoriteRequested(); return; }
+		if (entry() && entry()->favorite) { emit renameFavoriteRequested(); return; }
 		break;
 	case Qt::Key_C:
 		if (event->modifiers() & Qt::ControlModifier) {
@@ -272,7 +257,7 @@ void PasteItem::contextMenuEvent(QContextMenuEvent *event)
 	QMenu menu(this->window());
 	QAction *copyAction = menu.addAction(QObject::tr("Copy to Clipboard"));
 	QAction *plainAction = menu.addAction(QObject::tr("Copy as Plain Text"));
-	const HistoryEntry data = m_entry;
+	const HistoryEntry data = entry();
 	plainAction->setEnabled(data && data->mimeData->hasText());
 	menu.addSeparator();
 	QAction *favoriteAction = menu.addAction(data && data->favorite ?
@@ -311,14 +296,14 @@ void PasteItem::contextMenuEvent(QContextMenuEvent *event)
 
 void PasteItem::copyData(bool plainText, bool paste)
 {
-	if (!m_entry || (plainText && !m_entry->mimeData->hasText())) return;
-	emit copyRequested(m_entry, plainText, paste);
+	if (!entry() || (plainText && !entry()->mimeData->hasText())) return;
+	emit copyRequested(entry(), plainText, paste);
 }
 
 void PasteItem::updateFavorite(void)
 {
-	m_barnner->setFavorite(m_entry && m_entry->favorite);
-	const QString name = m_entry && m_entry->favorite ? m_entry->favoriteDetails.name : QString();
+	m_barnner->setFavorite(entry() && entry()->favorite);
+	const QString name = entry() && entry()->favorite ? entry()->favoriteDetails.name : QString();
 	m_barnner->setFavoriteName(name);
 }
 
@@ -333,40 +318,81 @@ void PasteItem::setFavoriteMoves(bool left, bool right)
 	m_moveRight = right;
 }
 
+CardContent CardContent::describe(const HistoryEntry &entry, bool loaded)
+{
+	CardContent content;
+	content.entry = entry;
+	const auto *mime = entry->mimeData.get();
+	const auto urls = mime->urls();
+	const bool bitmap = ClipboardContent::prefersImage(*mime);
+	if (bitmap || mime->hasImage())
+		content.imageSize = ClipboardData::imageSize(mime);
+	const bool image = !content.imageSize.isEmpty();
+	bool localFiles = !urls.isEmpty(), displayableFile = false;
+	for (int i = 0; i < urls.size(); ++i) {
+		localFiles &= urls[i].isLocalFile();
+		if (i < 3 && urls[i].isLocalFile() && !urls[i].toLocalFile().isEmpty())
+			displayableFile = true;
+	}
+
+	if (bitmap && image) content.kind = Bitmap;
+	else if (!urls.isEmpty() && (!loaded || (localFiles && displayableFile))) content.kind = Files;
+	else if (mime->hasHtml() && !(loaded ? mime->text() : mime->text().trimmed()).isEmpty()) {
+		content.kind = RichText;
+		content.trim = !loaded;
+	} else if (image) content.kind = Bitmap;
+	else if (loaded && mime->hasUrls()) {
+		if (!localFiles && displayableFile) content.kind = Files;
+	} else if (!loaded && mime->hasImage()) content.kind = Empty;
+	else if (!loaded || (mime->hasText() && !mime->text().isEmpty())) content.kind = Text;
+	return content;
+}
+
+QString CardContent::searchText(void) const
+{
+	if (!entry) return {};
+	const auto *mime = entry->mimeData.get();
+	if (kind == Text || kind == RichText)
+		return trim ? mime->text().trimmed() : mime->text();
+	if (kind != Bitmap && kind != Files) return {};
+	QString text = kind == Bitmap ? mime->text() : QString();
+	for (const QUrl &url : mime->urls()) text += url.toString();
+	return text;
+}
+
 bool PasteItem::setEntry(const HistoryEntry &entry, bool loaded)
 {
-	m_entry = entry;
-	const QMimeData *mime = entry->mimeData.get();
-	QList<QUrl> urls = mime->urls();
-	bool hasContent = false;
-	if (ClipboardContent::prefersImage(*mime) && setImage()) {
-		/* Keep the accompanying path searchable without reading its file. */
-		m_text = mime->text();
-		for (const QUrl &url : urls) m_text += url.toString();
-		hasContent = true;
-	} else if (loaded) {
-		bool localFiles = !urls.isEmpty();
-		for (const QUrl &url : urls) localFiles &= url.isLocalFile();
-		if (localFiles && setUrls(urls)) hasContent = true;
-		else if (mime->hasHtml() && !mime->text().isEmpty()) {
-			setRichText(mime->html(), mime->text());
-			hasContent = true;
-		} else if (mime->hasImage() && setImage()) hasContent = true;
-		else if (mime->hasUrls()) hasContent = !localFiles && setUrls(urls);
-		else if (mime->hasText() && !mime->text().isEmpty()) {
-			setPlainText(mime->text().trimmed());
-			hasContent = true;
-		}
-	} else {
-		if (mime->hasUrls() && !urls.isEmpty()) setUrls(urls);
-		else if (mime->hasHtml() && !mime->text().trimmed().isEmpty())
-			setRichText(mime->html(), mime->text().trimmed());
-		else if (mime->hasImage()) setImage();
-		else setPlainText(mime->text().trimmed());
-		hasContent = true;
+	const auto content = CardContent::describe(entry, loaded);
+	if (content.kind == CardContent::Invalid) return false;
+	bind(content);
+	return true;
+}
+
+void PasteItem::bind(const CardContent &content)
+{
+	m_content = content;
+	switch (content.kind) {
+	case CardContent::Bitmap:
+		m_context->setImage(entry(), content.imageSize);
+		m_barnner->setTitle(QObject::tr("Image"));
+		setCardKind("image");
+		break;
+	case CardContent::Files: {
+		auto urls = entry()->mimeData->urls();
+		setUrls(urls);
+		break;
+	}
+	case CardContent::RichText:
+		setRichText(entry()->mimeData->html(), content.searchText());
+		break;
+	case CardContent::Text:
+		setPlainText(content.searchText());
+		break;
+	case CardContent::Empty:
+	case CardContent::Invalid:
+		break;
 	}
 	updateFavorite();
-	setTime(entry->time);
-	setIcon(QPixmap::fromImage(entry->icon));
-	return hasContent;
+	setTime(entry()->time);
+	setIcon(QPixmap::fromImage(entry()->icon));
 }
