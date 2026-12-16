@@ -152,12 +152,22 @@ PixmapFrame::PixmapFrame(const HistoryEntry &entry, QWidget *parent) :
 
 PixmapFrame::~PixmapFrame(void)
 {
+	cancelPreview();
+}
+
+void PixmapFrame::cancelPreview(void)
+{
+	if (m_loading) {
+		m_loading->cancel();
+		delete m_loading;
+		m_loading = nullptr;
+	}
 	if (thumbnails.exists()) thumbnails->remove(this);
 }
 
 void PixmapFrame::hideEvent(QHideEvent *event)
 {
-	if (thumbnails.exists()) thumbnails->remove(this);
+	cancelPreview();
 	TextFrame::hideEvent(event);
 }
 
@@ -170,8 +180,30 @@ QPixmap PixmapFrame::previewPixmap(const QSize &available)
 
 	/* Encoding can replace the MIME object between binding and painting.
 	 * Always read the current payload through the shared entry. */
-	const QImage preview = ClipboardData::previewImage(m_entry->mimeData.get(), nullptr);
-	if (preview.isNull()) return {};
+	if (m_loading) return {};
+	auto future = ClipboardData::requestPreview(m_entry->mimeData.get());
+	if (!future.isValid())
+		return cachePreview(ClipboardData::previewImage(m_entry->mimeData.get(), nullptr), available);
+
+	/* A slow query or PNG decode must not block scrolling. A frame is
+	 * bound to a single entry and cancels pending work when hidden. */
+	m_loading = new QFutureWatcher<QImage>(this);
+	connect(m_loading, &QFutureWatcher<QImage>::finished, this, [this] {
+		auto *completed = m_loading;
+		m_loading = nullptr;
+		completed->deleteLater();
+		if (completed->isCanceled()) return;
+		const auto size = rect().adjusted(6, 6, -6, -LABEL_HEIGHT-6).size();
+		if (!cachePreview(completed->result(), size).isNull()) update();
+	});
+	m_loading->setFuture(future);
+	return {};
+}
+
+QPixmap PixmapFrame::cachePreview(const QImage &preview, const QSize &available)
+{
+	if (preview.isNull() || available.isEmpty()) return {};
+	const qreal ratio = devicePixelRatioF();
 	const QSize pixels(qRound(available.width()*ratio), qRound(available.height()*ratio));
 	QPixmap pixmap = QPixmap::fromImage(preview).scaled(pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
 	pixmap.setDevicePixelRatio(ratio);

@@ -19,6 +19,7 @@
 #include <QMouseEvent>
 #include <QPdfWriter>
 #include <QPlainTextEdit>
+#include <QPromise>
 #include <QShortcut>
 #include <QScrollBar>
 #include <QTemporaryDir>
@@ -1383,6 +1384,47 @@ void cardThumbnailCache(void)
 		"Regenerating a thumbnail lost the encoded original or its size");
 }
 
+void deferredThumbnails(void)
+{
+	QImage pixels(360, 240, QImage::Format_RGB32);
+	pixels.fill(Qt::blue);
+	int reads = 0, requests = 0;
+	QSharedPointer<QPromise<QImage>> pending;
+	ClipboardData::ImageSource source;
+	source.size = pixels.size();
+	source.read = [&] { ++reads; return QByteArray(); };
+	source.preview = [&] {
+		++requests;
+		pending = QSharedPointer<QPromise<QImage>>::create();
+		pending->start();
+		return pending->future();
+	};
+	auto entry = HistoryEntry::create();
+	QMimeData empty;
+	entry->mimeData = ClipboardData::withImageSource(&empty, source);
+	require(!ClipboardData::clipboardSnapshot(entry->mimeData.get()) && reads == 1,
+		"A failed original read yielded an empty clipboard payload");
+	PixmapFrame frame(entry);
+	frame.setAttribute(Qt::WA_DontShowOnScreen);
+	frame.resize(280, 230);
+	frame.show();
+	frame.grab();
+	frame.grab();
+	require(requests == 1 && reads == 1, "Repainting blocked on the original or queued duplicate reads");
+	frame.hide();
+	require(pending->isCanceled(), "A hidden thumbnail kept a decode queued");
+	pending->finish();
+	frame.show();
+	frame.grab();
+	require(requests == 2, "Showing the card did not retry its canceled thumbnail");
+	pending->addResult(pixels);
+	pending->finish();
+	waitUntil([&] { return frame.findChild<QFutureWatcherBase *>() == nullptr; });
+	const auto image = frame.grab().toImage();
+	require(image.pixelColor(image.width()/2, image.height()/2) == Qt::blue &&
+		requests == 2 && reads == 1, "Completed thumbnail was lost or read synchronously");
+}
+
 void mixedImageCopies(void)
 {
 	QTemporaryDir directory;
@@ -1596,6 +1638,7 @@ int main(int argc, char **argv)
 	failures += runTest("SVG files render lazily and preserve file copy identity", svgFilePreviews);
 	failures += runTest("SVG HSL colors retain wave artwork and transparency", svgColorPreviews);
 	failures += runTest("card thumbnails decode on paint and expire while browsing", cardThumbnailCache);
+	failures += runTest("deferred thumbnails cancel on hide and repaint on completion", deferredThumbnails);
 	failures += runTest("mixed image copies retain pixels independently of file paths", mixedImageCopies);
 	failures += runTest("bounded card excerpts retain complete search, copy and preview", longTextCards);
 	failures += runTest("source icons keep uniform visible bounds on HiDPI screens", sourceIconPresentation);

@@ -2,6 +2,7 @@
 #define PASTEITEMCONTEXT_H
 
 #include <QLabel>
+#include <QFutureWatcher>
 #include <QPixmap>
 #include <QWidget>
 #include <QUrl>
@@ -49,6 +50,9 @@ public:
 
 private:
 	HistoryEntry m_entry;
+	QFutureWatcher<QImage> *m_loading = nullptr;
+	void cancelPreview(void);
+	QPixmap cachePreview(const QImage &preview, const QSize &available);
 	QPixmap previewPixmap(const QSize &available);
 
 protected:
