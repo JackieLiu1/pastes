@@ -1282,6 +1282,57 @@ void svgColorPreviews(void)
 		"Transparent HSL stroke lost its color or combined opacity");
 }
 
+void cardThumbnailCache(void)
+{
+	class CountingImage final : public QMimeData
+	{
+	public:
+		mutable int reads = 0;
+	protected:
+		QVariant retrieveData(const QString &type, QMetaType preferred) const override
+		{
+			if (type == "application/x-qt-image") ++reads;
+			return QMimeData::retrieveData(type, preferred);
+		}
+	};
+	QImage pixels(640, 640, QImage::Format_RGB32);
+	pixels.fill(Qt::blue);
+	auto entry = HistoryEntry::create();
+	auto *source = new CountingImage;
+	entry->mimeData.reset(source);
+	source->setImageData(pixels);
+	QWidget parent;
+	PixmapFrame first(entry, &parent);
+	first.resize(524, 554); // 512 x 512 usable pixels at 1x.
+	QResizeEvent resize(first.size(), QSize());
+	QCoreApplication::sendEvent(&first, &resize);
+	require(source->reads == 0, "Offscreen image layout decoded a thumbnail");
+	auto center = [](PixmapFrame &frame) {
+		const QImage image = frame.grab().toImage();
+		return image.pixelColor(image.width()/2, image.height()/2);
+	};
+	require(center(first) == Qt::blue && source->reads == 1, "First paint did not load the thumbnail");
+	require(center(first) == Qt::blue && source->reads == 1, "Repeated paint decoded the image again");
+
+	/* Keep every frame alive while their combined display pixels exceed
+	 * the cache budget. The earliest frame must redraw from its entry. */
+	for (int i = 0; i < 18; ++i) {
+		auto *frame = new PixmapFrame(entry, &parent);
+		frame->resize(first.size());
+		require(center(*frame) == Qt::blue, "Thumbnail disappeared while browsing");
+	}
+	const int before = source->reads;
+	require(center(first) == Qt::blue && source->reads == before+1,
+		"Old cards pinned their thumbnails after exceeding the cache budget");
+
+	/* The storage completion replaces the MIME object, including while
+	 * a card is offscreen. A resize must use that new encoded payload. */
+	entry->mimeData = ClipboardData::withStoredImage(source, png(pixels), pixels.format());
+	first.resize(220, 180);
+	require(center(first) == Qt::blue && ClipboardData::imageSize(entry->mimeData.get()) == pixels.size(),
+		"Regenerating a thumbnail lost the encoded original or its size");
+}
+
 void mixedImageCopies(void)
 {
 	QTemporaryDir directory;
@@ -1493,6 +1544,7 @@ int main(int argc, char **argv)
 	failures += runTest("image files preview on demand and retain missing paths", imageFilePreviews);
 	failures += runTest("SVG files render lazily and preserve file copy identity", svgFilePreviews);
 	failures += runTest("SVG HSL colors retain wave artwork and transparency", svgColorPreviews);
+	failures += runTest("card thumbnails decode on paint and expire while browsing", cardThumbnailCache);
 	failures += runTest("mixed image copies retain pixels independently of file paths", mixedImageCopies);
 	failures += runTest("bounded card excerpts retain complete search, copy and preview", longTextCards);
 	failures += runTest("source icons keep uniform visible bounds on HiDPI screens", sourceIconPresentation);

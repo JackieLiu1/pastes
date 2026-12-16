@@ -113,22 +113,14 @@ void PasteItem::endSwipe(void)
 	m_frame->show();
 }
 
-void PasteItem::setImage(const QImage &image, const QSize &originalSize)
+bool PasteItem::setImage(void)
 {
-	const QImage preview = image.width() > ClipboardData::previewPixels || image.height() > ClipboardData::previewPixels ?
-		image.scaled(ClipboardData::previewPixels, ClipboardData::previewPixels, Qt::KeepAspectRatio, Qt::SmoothTransformation) : image;
-	const QPixmap pixmap = QPixmap::fromImage(preview);
-	m_context->setPixmap(pixmap, originalSize.isValid() ? originalSize : image.size());
+	/* For stored images only the header is needed to bind the card. */
+	const QSize size = ClipboardData::imageSize(m_entry->mimeData.get());
+	if (size.isEmpty()) return false;
+	m_context->setImage(m_entry, size);
 	this->m_barnner->setTitle(QObject::tr("Image"));
 	this->setCardKind("image");
-}
-
-bool PasteItem::setImage(const QMimeData *mime)
-{
-	QSize originalSize;
-	const QImage preview = ClipboardData::previewImage(mime, &originalSize);
-	if (preview.isNull()) return false;
-	setImage(preview, originalSize);
 	return true;
 }
 
@@ -347,7 +339,7 @@ bool PasteItem::setEntry(const HistoryEntry &entry, bool loaded)
 	const QMimeData *mime = entry->mimeData.get();
 	QList<QUrl> urls = mime->urls();
 	bool hasContent = false;
-	if (ClipboardContent::prefersImage(*mime) && setImage(mime)) {
+	if (ClipboardContent::prefersImage(*mime) && setImage()) {
 		/* Keep the accompanying path searchable without reading its file. */
 		m_text = mime->text();
 		for (const QUrl &url : urls) m_text += url.toString();
@@ -359,7 +351,7 @@ bool PasteItem::setEntry(const HistoryEntry &entry, bool loaded)
 		else if (mime->hasHtml() && !mime->text().isEmpty()) {
 			setRichText(mime->html(), mime->text());
 			hasContent = true;
-		} else if (mime->hasImage() && setImage(mime)) hasContent = true;
+		} else if (mime->hasImage() && setImage()) hasContent = true;
 		else if (mime->hasUrls()) hasContent = !localFiles && setUrls(urls);
 		else if (mime->hasText() && !mime->text().isEmpty()) {
 			setPlainText(mime->text().trimmed());
@@ -369,7 +361,7 @@ bool PasteItem::setEntry(const HistoryEntry &entry, bool loaded)
 		if (mime->hasUrls() && !urls.isEmpty()) setUrls(urls);
 		else if (mime->hasHtml() && !mime->text().trimmed().isEmpty())
 			setRichText(mime->html(), mime->text().trimmed());
-		else if (mime->hasImage()) setImage(mime);
+		else if (mime->hasImage()) setImage();
 		else setPlainText(mime->text().trimmed());
 		hasContent = true;
 	}

@@ -8,6 +8,7 @@
 #include <QStackedWidget>
 #include <QPainter>
 #include <QStyleOption>
+#include "core/itemdata.h"
 #include "ui/common/roundedwidgets.h"
 
 #define LABEL_HEIGHT	30
@@ -43,26 +44,15 @@ private:
 class PixmapFrame : public TextFrame
 {
 public:
-	PixmapFrame(QWidget *parent = nullptr);
-
-	void setStorePixmap(QPixmap pixmap)
-	{
-		m_pixmap = pixmap;
-		/* force a rescale on the next paint/resize */
-		m_scaled_size = QSize();
-		m_scaled_pixmap = QPixmap();
-		this->update();
-	}
+	PixmapFrame(const HistoryEntry &entry, QWidget *parent = nullptr);
+	~PixmapFrame(void) override;
 
 private:
-	QPixmap		m_pixmap;
-	QPixmap		m_scaled_pixmap;
-	QSize		m_scaled_size;
-	qreal		m_scaled_ratio = 0;
-	void updatePreviewPixmap(void);
+	HistoryEntry m_entry;
+	QPixmap previewPixmap(const QSize &available);
 
 protected:
-	void resizeEvent(QResizeEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
 	void paintEvent(QPaintEvent *event) override;
 };
 
@@ -102,7 +92,7 @@ public:
 	StackedWidget(QWidget *parent = nullptr);
 	~StackedWidget();
 
-	void setPixmap(const QPixmap &, const QSize &originalSize);
+	void setImage(const HistoryEntry &entry, const QSize &originalSize);
 	void setText(QString &);
 	void setRichText(QString &richText, QString &plainText);
 	bool setUrls(QList<QUrl> &);

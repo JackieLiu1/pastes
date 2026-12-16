@@ -22,8 +22,6 @@ public:
 	explicit PasteItem(QWidget *parent = nullptr, QListWidgetItem *item = nullptr);
 	bool setEntry(const HistoryEntry &entry, bool loaded = false);
 	const HistoryEntry &entry(void) const { return m_entry; }
-	void setImage(const QImage &, const QSize &originalSize = QSize());
-	bool setImage(const QMimeData *mime);
 	void setPlainText(QString);
 	void setRichText(QString richText, QString plainText);
 	bool setUrls(QList<QUrl> &);
@@ -58,6 +56,7 @@ protected:
 
 private:
 	void setCardKind(const char *kind);
+	bool setImage(void);
 	bool setPathPreview(const QString &text);
 	QWidget				*m_frame;
 	QGraphicsDropShadowEffect	*m_frame_effect;

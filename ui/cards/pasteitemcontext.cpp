@@ -6,6 +6,8 @@
 #include <cmath>
 
 #include <QApplication>
+#include <QApplicationStatic>
+#include <QCache>
 #include <QResizeEvent>
 #include <QFileInfo>
 #include <QFileIconProvider>
@@ -127,43 +129,67 @@ void ColorFrame::paintEvent(QPaintEvent *)
 	painter.drawText(this->contentsRect(), this->alignment(), this->text());
 }
 
-PixmapFrame::PixmapFrame(QWidget *parent) : TextFrame(parent)
+namespace {
+
+struct Thumbnail {
+	QSize available;
+	QPixmap pixmap;
+};
+
+/* A frame belongs to one entry for its lifetime. Keep only the final
+ * display pixels, with a shared budget independent of history length. */
+using ThumbnailCache = QCache<const PixmapFrame *, Thumbnail>;
+Q_APPLICATION_STATIC(ThumbnailCache, thumbnails, 16 * 1024 * 1024)
+
+}
+
+PixmapFrame::PixmapFrame(const HistoryEntry &entry, QWidget *parent) :
+	TextFrame(parent), m_entry(entry)
 {
 	this->setObjectName("ContextPixmapFrame");
 	this->setAlignment(Qt::AlignCenter);
 }
 
-void PixmapFrame::resizeEvent(QResizeEvent *event)
+PixmapFrame::~PixmapFrame(void)
 {
-	TextFrame::resizeEvent(event);
-	this->updatePreviewPixmap();
+	if (thumbnails.exists()) thumbnails->remove(this);
 }
 
-void PixmapFrame::updatePreviewPixmap(void)
+void PixmapFrame::hideEvent(QHideEvent *event)
 {
-	/* Reserve the footer: a solid information row must not cover the image.
-	 * Cache by usable size and DPI so repeated paints/resizes only blit. */
-	const QSize available(qMax(1, this->width()-12), qMax(1, this->height()-LABEL_HEIGHT-12));
-	const qreal ratio = this->devicePixelRatioF();
-	if (!m_pixmap.isNull() && (m_scaled_size != available || m_scaled_ratio != ratio)) {
-		m_scaled_size = available;
-		m_scaled_ratio = ratio;
-		m_scaled_pixmap = m_pixmap.scaled(QSize(qRound(available.width()*ratio), qRound(available.height()*ratio)),
-			Qt::KeepAspectRatio, Qt::SmoothTransformation);
-		m_scaled_pixmap.setDevicePixelRatio(ratio);
-	}
+	if (thumbnails.exists()) thumbnails->remove(this);
+	TextFrame::hideEvent(event);
+}
+
+QPixmap PixmapFrame::previewPixmap(const QSize &available)
+{
+	const qreal ratio = devicePixelRatioF();
+	const auto *cached = thumbnails->object(this);
+	if (cached && cached->available == available && cached->pixmap.devicePixelRatio() == ratio)
+		return cached->pixmap;
+
+	/* Encoding can replace the MIME object between binding and painting.
+	 * Always read the current payload through the shared entry. */
+	const QImage preview = ClipboardData::previewImage(m_entry->mimeData.get(), nullptr);
+	if (preview.isNull()) return {};
+	const QSize pixels(qRound(available.width()*ratio), qRound(available.height()*ratio));
+	QPixmap pixmap = QPixmap::fromImage(preview).scaled(pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+	pixmap.setDevicePixelRatio(ratio);
+	if (!pixmap.isNull())
+		thumbnails->insert(this, new Thumbnail{available, pixmap}, qsizetype(pixmap.width()) * pixmap.height() * 4);
+	return pixmap;
 }
 
 void PixmapFrame::paintEvent(QPaintEvent *)
 {
-	this->updatePreviewPixmap();
-	if (m_scaled_pixmap.isNull()) return;
-	const QRectF preview = QRectF(this->rect()).adjusted(6, 6, -6, -LABEL_HEIGHT-6);
+	const QRectF preview = QRectF(rect()).adjusted(6, 6, -6, -LABEL_HEIGHT-6);
 	if (preview.isEmpty()) return;
-	const QSizeF size = QSizeF(m_scaled_pixmap.size())/m_scaled_pixmap.devicePixelRatioF();
+	const QPixmap pixmap = previewPixmap(preview.size().toSize());
+	if (pixmap.isNull()) return;
+	const QSizeF size = QSizeF(pixmap.size())/pixmap.devicePixelRatioF();
 	QPainter painter(this);
 	painter.setClipRect(preview);
-	painter.drawPixmap(preview.center()-QPointF(size.width()/2, size.height()/2), m_scaled_pixmap);
+	painter.drawPixmap(preview.center()-QPointF(size.width()/2, size.height()/2), pixmap);
 }
 
 FileFrame::FileFrame(QWidget *parent) : TextFrame(parent)
@@ -319,11 +345,9 @@ StackedWidget::StackedWidget(QWidget *parent) : QStackedWidget(parent)
 StackedWidget::~StackedWidget()
 {}
 
-void StackedWidget::setPixmap(const QPixmap &pixmap, const QSize &originalSize)
+void StackedWidget::setImage(const HistoryEntry &entry, const QSize &originalSize)
 {
-	PixmapFrame *pixmap_frame = new PixmapFrame(this);
-
-	pixmap_frame->setStorePixmap(pixmap);
+	PixmapFrame *pixmap_frame = new PixmapFrame(entry, this);
 	QString s = QString("%1x%2 ").arg(originalSize.width()).arg(originalSize.height()) + QObject::tr("px");
 	pixmap_frame->setMaskFrameText(s);
 
