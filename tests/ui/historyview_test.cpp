@@ -1,5 +1,6 @@
 #include "tests/application/memoryrepository.h"
 #include "ui/history/historyview.h"
+#include "ui/history/historytabs.h"
 #include "ui/cards/pasteitem.h"
 #include "ui/history/searchbar.h"
 #include "ui/history/cardinteraction.h"
@@ -22,7 +23,9 @@
 #include <QPromise>
 #include <QShortcut>
 #include <QScrollBar>
+#include <QStyle>
 #include <QTemporaryDir>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -126,6 +129,63 @@ void virtualHistoryCards(void)
 	history.discard(entries[310]->id);
 	list->scrollToItem(list->item(399));
 	require(card(399) && card(399)->entry() == copied, "Removing an unmounted row broke selection");
+}
+
+void historyTabSelection(void)
+{
+	MemoryRepository repository; HistoryService history(repository);
+	QWidget window; window.resize(1000, 450);
+	HistoryView view(history, &window);
+	QVBoxLayout layout(&window); layout.addWidget(&view);
+	auto saved = textEntry("match saved");
+	history.load(); repository.finishLoad({textEntry("match ordinary"), saved});
+	history.setFavorite(saved->id, true);
+	auto *tabs = view.findChild<HistoryTabs *>();
+	auto *all = view.findChild<QPushButton *>("HistoryTab");
+	auto *favorites = view.findChild<QPushButton *>("FavoritesTab");
+	auto *list = view.findChild<QListWidget *>();
+	auto *search = view.findChild<LineEdit *>();
+	require(tabs && all && favorites, "Missing history tab controls");
+	window.show(); window.activateWindow();
+	waitUntil([&] { return QApplication::activeWindow() == &window; });
+	require(all->isChecked() && all->size() == favorites->size() &&
+		all->geometry().united(favorites->geometry()) == tabs->rect(),
+		"History segments did not cover the track evenly");
+	search->setFocus(); search->setText("match");
+	const QPoint center = favorites->rect().center();
+	for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+		QMouseEvent mouse(type, center, favorites->mapToGlobal(center), Qt::LeftButton,
+			type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+		QCoreApplication::sendEvent(favorites, &mouse);
+	}
+	require(favorites->isChecked() && !all->isChecked() && list->item(1)->isHidden() &&
+		search->text() == "match" && list->itemWidget(list->currentItem())->hasFocus(),
+		"Tab click delayed filtering, cleared search or lost card focus");
+	auto *slide = tabs->findChild<QVariantAnimation *>();
+	require(slide, "Missing tab animation");
+	if (tabs->style()->styleHint(QStyle::SH_Widget_Animation_Duration) > 0) {
+		require(slide->state() == QAbstractAnimation::Running, "Visible selection did not slide");
+		slide->setCurrentTime(slide->duration()/2);
+		const QRectF midpoint = slide->currentValue().toRectF();
+		require(midpoint.width() > all->width() && midpoint.contains(tabs->rect().center()),
+			"Selection did not stretch across the tab boundary");
+		view.selectClipboardTab();
+		require(slide->currentValue().toRectF() == midpoint && !list->item(1)->isHidden(),
+			"Reversing the slide jumped or delayed clipboard selection");
+	}
+	view.selectClipboardTab();
+	favorites->setFocus();
+	require(favorites->hasFocus(), "Could not focus the favorites segment");
+	for (auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+		QKeyEvent space(type, Qt::Key_Space, Qt::NoModifier, " ");
+		QCoreApplication::sendEvent(favorites, &space);
+	}
+	require(favorites->isChecked() && list->item(1)->isHidden() && search->text() == "match",
+		"Keyboard activation did not preserve the search and switch categories");
+	window.hide();
+	view.selectClipboardTab();
+	require(slide->state() == QAbstractAnimation::Stopped && all->isChecked(),
+		"Hidden clipboard reset left a stale slide");
 }
 
 void favoritesFilter(void)
@@ -1670,6 +1730,7 @@ int main(int argc, char **argv)
 	failures += runTest("large histories mount only visible cards and navigation targets", virtualHistoryCards);
 	failures += runTest("pointer direction, cancellation and immediate undo", pointerCommands);
 	failures += runTest("favorite stars, filters, selection and quick paste", favoritesFilter);
+	failures += runTest("history tabs follow selection across reversal and hiding", historyTabSelection);
 	failures += runTest("synced items preserve selection and search", syncedSelection);
 	failures += runTest("sync replacement preserves selected content and input focus", syncedReplacementSelection);
 	failures += runTest("search Tab advances the selected result and cycles", searchNavigation);

@@ -1,11 +1,11 @@
 #include "ui/cards/pasteitembarnner.h"
+#include "ui/common/favoriteicon.h"
 #include "ui/common/sourceiconview.h"
 
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QResizeEvent>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPushButton>
 #include <QSignalBlocker>
 
@@ -26,25 +26,7 @@ protected:
 		painter.translate((width() - 16)/2.0, (height() - 16)/2.0);
 		const QColor color = palette().color(isChecked() || underMouse() || isDown() ?
 			QPalette::Highlight : QPalette::ButtonText);
-		QPainterPath star;
-		star.moveTo(8, 1);
-		star.lineTo(10.1, 5.3);
-		star.lineTo(14.9, 6);
-		star.lineTo(11.4, 9.4);
-		star.lineTo(12.2, 14.2);
-		star.lineTo(8, 11.9);
-		star.lineTo(3.8, 14.2);
-		star.lineTo(4.6, 9.4);
-		star.lineTo(1.1, 6);
-		star.lineTo(5.9, 5.3);
-		star.closeSubpath();
-		painter.setPen(QPen(color, 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-		if (isChecked()) {
-			QColor fill = color;
-			fill.setAlpha(48);
-			painter.setBrush(fill);
-		}
-		painter.drawPath(star);
+		drawFavoriteStar(painter, color, isChecked());
 	}
 };
 

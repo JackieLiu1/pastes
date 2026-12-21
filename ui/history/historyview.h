@@ -9,6 +9,7 @@
 #include <QSet>
 
 class SearchBar;
+class HistoryTabs;
 class PasteItem;
 class QListWidget;
 class QListWidgetItem;
@@ -100,8 +101,7 @@ private:
 	QLabel *m_empty = nullptr;
 	QLabel *m_undoHint = nullptr;
 	QPushButton *m_menuButton = nullptr;
-	QPushButton *m_historyTab = nullptr;
-	QPushButton *m_favoritesTab = nullptr;
+	HistoryTabs *m_tabs = nullptr;
 	QPushButton *m_undoButton = nullptr;
 	QShortcut *m_undoShortcut = nullptr;
 	CardSwipeOverlay *m_swipe = nullptr;

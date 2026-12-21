@@ -1,4 +1,5 @@
 #include "ui/history/historyview.h"
+#include "ui/history/historytabs.h"
 #include "ui/cards/pasteitem.h"
 #include "ui/history/searchbar.h"
 #include "ui/history/cardswipe.h"
@@ -7,7 +8,6 @@
 #include "ui/history/elasticscroll.h"
 #include "platform/windowintegration.h"
 #include <QApplication>
-#include <QButtonGroup>
 #include <QFocusEvent>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
@@ -480,38 +480,21 @@ void HistoryView::setupUi(void)
 	QWidget *headerDivider = new QWidget(this);
 	headerDivider->setObjectName("HeaderDivider");
 	headerDivider->setFixedSize(1, 18);
-	m_historyTab = new QPushButton(this);
-	m_historyTab->setObjectName("HistoryTab");
-	m_historyTab->setText(QObject::tr("Clipboard"));
-	m_favoritesTab = new QPushButton(this);
-	m_favoritesTab->setObjectName("FavoritesTab");
-	m_favoritesTab->setText(QObject::tr("Favorites"));
-	auto *tabs = new QButtonGroup(this);
-	for (QPushButton *tab : {m_historyTab, m_favoritesTab}) {
-		tab->setCheckable(true);
-		tab->setFlat(true);
-		tab->setCursor(Qt::PointingHandCursor);
-		tab->setFixedHeight(32);
-		tab->setAttribute(Qt::WA_LayoutUsesWidgetRect);
-		tabs->addButton(tab);
-		connect(tab, &QPushButton::toggled, this, [this, tab](bool checked) {
-			if (!checked) return;
-			cancelInteractions();
-			m_favoritesOnly = tab == m_favoritesTab;
-			m_searchSelection = nullptr;
-			applyFilter(true);
-			focusCurrent();
-		});
-	}
-	m_historyTab->setChecked(true);
+	m_tabs = new HistoryTabs(this);
+	connect(m_tabs, &HistoryTabs::favoritesOnlyChanged, this, [this](bool favoritesOnly) {
+		cancelInteractions();
+		m_favoritesOnly = favoritesOnly;
+		m_searchSelection = nullptr;
+		applyFilter(true);
+		focusCurrent();
+	});
 	QHBoxLayout *hlayout = new QHBoxLayout();
 	hlayout->setSpacing(10);
 	hlayout->addWidget(brandIcon);
 	hlayout->addWidget(brandTitle);
 	hlayout->addSpacing(6);
 	hlayout->addWidget(headerDivider, 0, Qt::AlignVCenter);
-	hlayout->addWidget(m_historyTab);
-	hlayout->addWidget(m_favoritesTab);
+	hlayout->addWidget(m_tabs);
 	this->m_recordingStatus = new QLabel(QObject::tr("Recording paused"), this);
 	this->m_recordingStatus->setObjectName("RecordingStatus");
 	this->m_recordingStatus->setVisible(!this->m_recordingEnabled);
@@ -688,7 +671,7 @@ void HistoryView::clearSearch(void)
 	m_search->findChild<LineEdit *>()->clearSearch();
 }
 
-void HistoryView::selectClipboardTab(void) { m_historyTab->setChecked(true); }
+void HistoryView::selectClipboardTab(void) { m_tabs->selectClipboard(); }
 
 void HistoryView::focusCurrent(void)
 {

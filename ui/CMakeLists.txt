@@ -2,6 +2,7 @@ add_library(pastes_ui STATIC
     window/mainwindow.cpp window/mainwindow.h
 
     history/historyview.cpp history/historyview.h
+    history/historytabs.cpp history/historytabs.h
     history/mainframe.cpp history/mainframe.h
     history/searchbar.cpp history/searchbar.h
     history/cardinteraction.cpp history/cardinteraction.h
@@ -20,6 +21,7 @@ add_library(pastes_ui STATIC
     dialogs/syncsettingspage.cpp dialogs/syncsettingspage.h
 
     common/roundedwidgets.cpp common/roundedwidgets.h
+    common/favoriteicon.h
     common/sourceiconview.cpp common/sourceiconview.h
     common/filepreview.cpp common/filepreview.h
 )

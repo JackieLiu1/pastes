@@ -181,9 +181,9 @@
         <translation>条记录</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="495"/>
+        <location filename="ui/history/historytabs.cpp" line="69"/>
         <source>Clipboard</source>
-        <translation>剪贴板历史</translation>
+        <translation>剪贴板</translation>
     </message>
     <message>
         <location filename="ui/cards/pasteitem.cpp" line="151"/>
@@ -309,7 +309,7 @@
         <translation type="vanished">点击卡片上的星标，将常用内容加入收藏</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="498"/>
+        <location filename="ui/history/historytabs.cpp" line="69"/>
         <source>Favorites</source>
         <translation>收藏</translation>
     </message>
