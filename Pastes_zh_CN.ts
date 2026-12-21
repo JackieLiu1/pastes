@@ -270,7 +270,12 @@
         <translation>菜单</translation>
     </message>
     <message>
-        <location filename="ui/history/searchbar.cpp" line="151"/>
+        <location filename="ui/history/searchbar.cpp" line="42"/>
+        <source>Clear search</source>
+        <translation>清除搜索</translation>
+    </message>
+    <message>
+        <location filename="ui/history/searchbar.cpp" line="232"/>
         <source>Type to search</source>
         <translation>输入即可搜索</translation>
     </message>

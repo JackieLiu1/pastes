@@ -73,8 +73,7 @@ QListWidget::item, QListWidget::item:hover, QListWidget::item:selected {
 #SearchBar > QLineEdit {
 	background: transparent; border: 0;
 	font-size: 13px; color: #293A35;
-	padding-right: 8px;
-	selection-background-color: #D1E9DF; selection-color: #203B34;
+	selection-background-color: #CDEADC; selection-color: #20362C;
 }
 #PanelMenu {
 	background: transparent; border: 0;

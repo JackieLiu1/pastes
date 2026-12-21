@@ -1041,6 +1041,10 @@ void composingSearchCommands(void)
 	SearchBar bar(&window, 360, 38);
 	layout.addWidget(&bar);
 	auto *search = bar.findChild<LineEdit *>();
+	auto *clear = search->findChild<QAbstractButton *>("SearchClear");
+	require(clear && clear->focusPolicy() == Qt::NoFocus && !clear->accessibleName().isEmpty(),
+		"Search clear control took keyboard focus or lost its label");
+	const QPoint icon = clear->geometry().center();
 	int pasted = 0, moved = 0, hidden = 0;
 	QObject::connect(&bar, &SearchBar::selectItem, [&] { ++pasted; });
 	QObject::connect(&bar, &SearchBar::selectPlainTextItem, [&] { ++pasted; });
@@ -1048,10 +1052,14 @@ void composingSearchCommands(void)
 	QObject::connect(&bar, &SearchBar::hideWindow, [&] { ++hidden; });
 	window.show(); window.activateWindow(); search->setFocus();
 	waitUntil([&] { return search->hasFocus(); });
+	const QRect caret = search->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+	require(!clear->isEnabled() && !search->childAt(icon) && caret.left() > icon.x(),
+		"Empty search lens intercepted a click or overlapped the caret");
 	for (int key : {Qt::Key_Return, Qt::Key_Enter, Qt::Key_Escape, Qt::Key_Tab,
 		Qt::Key_Backtab, Qt::Key_Right, Qt::Key_Down, Qt::Key_Space}) {
 		QInputMethodEvent preedit("shi", {});
 		QCoreApplication::sendEvent(search, &preedit);
+		require(!clear->isEnabled(), "Uncommitted pinyin enabled the clear button");
 		QKeyEvent shortcut(QEvent::ShortcutOverride, key, Qt::ShiftModifier);
 		shortcut.ignore();
 		QCoreApplication::sendEvent(search, &shortcut);
@@ -1070,13 +1078,21 @@ void composingSearchCommands(void)
 	QKeyEvent composingEnter(QEvent::KeyPress, Qt::Key_Return, Qt::ShiftModifier);
 	QCoreApplication::sendEvent(search, &composingEnter);
 	require(!pasted, "Partial commit ended composition before its remaining candidates");
-	search->actions().first()->trigger();
-	require(search->text().isEmpty(), "Clearing search retained input method text");
+	require(clear->isEnabled() && search->childAt(icon) == clear,
+		"Committed text did not turn the search lens into a clear target");
+	clear->click();
+	require(search->text().isEmpty() && search->hasFocus() && !clear->isEnabled(),
+		"Clearing search retained input method text or lost editor focus");
 	QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
 	QCoreApplication::sendEvent(search, &enter);
 	QKeyEvent tab(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier);
 	QCoreApplication::sendEvent(search, &tab);
 	require(pasted == 1 && moved == 1, "Panel commands did not resume after composition");
+	search->setText("saved");
+	search->clearFocus();
+	clear->click();
+	require(search->hasFocus() && search->text().isEmpty() && !search->childAt(icon),
+		"Clearing from browsing did not restore the editor and passive lens");
 }
 
 void searchKeepsInputFocus(void)

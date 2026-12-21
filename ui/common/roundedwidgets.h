@@ -11,7 +11,7 @@ class QPainter;
 class QFocusEvent;
 class QMouseEvent;
 
-enum class RoundedRole { Panel, Card, Search, HistoryBadge, Number, MenuButton, Content, Footer,
+enum class RoundedRole { Panel, Card, HistoryBadge, Number, MenuButton, Content, Footer,
 	Preview, PreviewContent };
 
 /* Shared GUI-thread cache. The key includes size, DPI and all paint inputs. */

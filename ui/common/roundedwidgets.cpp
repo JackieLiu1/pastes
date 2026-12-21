@@ -98,16 +98,6 @@ SurfaceKey surfaceStyle(QWidget *widget, RoundedRole role)
 		if (widget->property("pressed").toBool())
 			style.fill = dark ? style.fill.lighter(108) : style.fill.darker(103);
 		break;
-	case RoundedRole::Search:
-		style.fill = QColor(dark ? "#242424" : "#FCFCF8");
-		style.border = QColor(dark ? "#434343" : "#D8DED2");
-		if (widget->underMouse()) style.border = QColor(dark ? "#5A5A5A" : "#AEBFB0");
-		if (widget->hasFocus()) {
-			style.fill = QColor(dark ? "#2A2A2A" : "#FFFDF8");
-			style.border = QColor(dark ? "#76C5AA" : "#359782");
-		}
-		style.radius = 11; style.borderWidth = 1;
-		break;
 	case RoundedRole::HistoryBadge:
 		style.fill = QColor(dark ? "#2A2A2A" : "#E0EDE4"); style.radius = 10;
 		break;

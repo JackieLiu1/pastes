@@ -1,19 +1,14 @@
 #ifndef SEARCHBAR_H
 #define SEARCHBAR_H
 
-#include <QLabel>
-#include <QWidget>
 #include <QLineEdit>
-#include <QPushButton>
-#include <QAction>
-#include "ui/common/roundedwidgets.h"
+#include <QVariantAnimation>
 
 class LineEdit : public QLineEdit
 {
 	Q_OBJECT
 public:
 	LineEdit(QWidget *parent = nullptr, int parent_width = 0, int parent_height = 0);
-	void updateIcon(void);
 	void clearSearch(void);
 
 protected:
@@ -22,7 +17,6 @@ protected:
 	void inputMethodEvent(QInputMethodEvent *event) override;
 	void hideEvent(QHideEvent *event) override;
 	void changeEvent(QEvent *event) override;
-	void paintEvent(QPaintEvent *event) override;
 	bool event(QEvent * event) override;
 
 Q_SIGNALS:
@@ -34,7 +28,6 @@ Q_SIGNALS:
 	void moveFocusPrevNext(bool prev, bool wrap);
 
 private:
-	QAction			*m_searchAction = nullptr;
 	bool			m_composing = false;
 };
 
@@ -42,10 +35,19 @@ class SearchBar : public QWidget
 {
 	Q_OBJECT
 public:
+	static constexpr int halo = 3;
 	SearchBar(QWidget *parent = nullptr, int width = 0, int height = 0);
+
+protected:
+	void paintEvent(QPaintEvent *event) override;
+	void enterEvent(QEnterEvent *event) override;
+	void leaveEvent(QEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
 
 private:
 	LineEdit		*m_search_edit;
+	QVariantAnimation m_hover;
+	QVariantAnimation m_focus;
 
 Q_SIGNALS:
 	void moveFocusPrevNext(bool prev, bool wrap);

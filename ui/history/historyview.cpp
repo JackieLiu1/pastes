@@ -131,7 +131,9 @@ HistoryView::HistoryView(HistoryService &history, QWidget *window)
 	});
 	connect(&m_history, &HistoryService::loaded, this, [this](void) {
 		traceFocus("history.loaded");
-		applyFilter(true);
+		/* The header can leave a tiny, nonempty viewport before first layout.
+		 * Let focusOnShow reveal the selection at the actual panel width. */
+		applyFilter(true, isVisible());
 		emit countChanged();
 	});
 	connect(&m_history, &HistoryService::undoChanged, this, [this](bool available) {
@@ -500,8 +502,11 @@ void HistoryView::setupUi(void)
 	this->m_recordingStatus->setVisible(!this->m_recordingEnabled);
 	hlayout->addWidget(this->m_recordingStatus);
 	hlayout->addStretch();
-	hlayout->addWidget(this->m_search);
-	hlayout->addWidget(this->m_menuButton);
+	auto *tools = new QHBoxLayout();
+	tools->setSpacing(hlayout->spacing() - SearchBar::halo);
+	tools->addWidget(this->m_search);
+	tools->addWidget(this->m_menuButton);
+	hlayout->addLayout(tools);
 
 	/* Keep animation outside the panel's shadow effect: moving a snapshot
 	 * must not invalidate and blur the entire history panel every frame. */
@@ -543,10 +548,14 @@ void HistoryView::setupUi(void)
 	footerWidget->setLayout(footer);
 
 	QVBoxLayout *vlayout = new QVBoxLayout();
-	vlayout->setContentsMargins(Platform::panelAppearance().margins);
-	vlayout->setSpacing(Platform::panelAppearance().spacing);
+	/* Let the search halo occupy the existing gap without shifting the cards. */
+	const auto &panel = Platform::panelAppearance();
+	vlayout->setContentsMargins(panel.margins - QMargins(0, SearchBar::halo, 0, 0));
+	vlayout->setSpacing(0);
 	vlayout->addLayout(hlayout);
+	vlayout->addSpacing(panel.spacing - SearchBar::halo);
 	vlayout->addWidget(this->m_list, 1);
+	vlayout->addSpacing(panel.spacing);
 	vlayout->addWidget(footerWidget);
 
 	this->setLayout(vlayout);
