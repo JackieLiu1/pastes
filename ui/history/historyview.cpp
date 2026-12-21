@@ -615,10 +615,11 @@ bool HistoryView::eventFilter(QObject *object, QEvent *event)
 				return true;
 			}
 			if (key->key() == Qt::Key_Space) {
-				/* Preview follows the selected entry even when the panel or
-				 * list has focus. Search and buttons retain their own Space. */
-				if (receiver != m_window && receiver != this && receiver != m_list &&
-				    receiver != m_list->viewport() && !qobject_cast<PasteItem *>(receiver))
+				/* Modified Space can switch input methods. An ignored key
+				 * can also bubble up here from the search editor. */
+				if (key->modifiers() != Qt::NoModifier || search->hasFocus() ||
+				    (receiver != m_window && receiver != this && receiver != m_list &&
+				     receiver != m_list->viewport() && !qobject_cast<PasteItem *>(receiver)))
 					return MainFrame::eventFilter(object, event);
 				event->accept();
 				if (event->type() == QEvent::KeyPress && !key->isAutoRepeat()) previewCurrent();

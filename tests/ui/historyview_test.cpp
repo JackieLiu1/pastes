@@ -893,9 +893,22 @@ void previewKeyboardRouting(void)
 		QCoreApplication::sendEvent(receiver, &space);
 	};
 	QWidget *card = list->itemWidget(list->item(1));
+	auto modifiedSpace = [&](QWidget *receiver, Qt::KeyboardModifiers modifiers) {
+		const int before = requests, row = list->currentRow();
+		QKeyEvent shortcut(QEvent::ShortcutOverride, Qt::Key_Space, modifiers, " ");
+		shortcut.ignore();
+		QCoreApplication::sendEvent(receiver, &shortcut);
+		require(!shortcut.isAccepted(), "Preview reserved a modified Space shortcut");
+		QKeyEvent press(QEvent::KeyPress, Qt::Key_Space, modifiers, " ");
+		QCoreApplication::sendEvent(receiver, &press);
+		require(requests == before && list->currentRow() == row && search->text().isEmpty(),
+			"Modified Space previewed a card or typed into search");
+	};
 	for (QWidget *receiver : {static_cast<QWidget *>(&view), list->viewport(), &window, card}) {
 		const int before = requests;
 		receiver->setFocus();
+		for (auto modifier : {Qt::ControlModifier, Qt::MetaModifier, Qt::AltModifier, Qt::ShiftModifier})
+			modifiedSpace(receiver, modifier);
 		press(receiver);
 		require(requests == before+1 && previewed == second,
 			"Space did not preview the selected entry outside card focus");
@@ -903,6 +916,8 @@ void previewKeyboardRouting(void)
 		require(requests == before+1, "Holding Space repeated the preview command");
 	}
 	search->setFocus();
+	modifiedSpace(search, Qt::ControlModifier);
+	require(search->hasFocus(), "Input source switch moved focus away from search");
 	search->setText("second");
 	const int before = requests;
 	press(search);
@@ -924,6 +939,10 @@ void previewKeyboardRouting(void)
 	press(&view);
 	require(requests == before, "Space opened history behind a modal preview");
 	dialog.hide(); window.hide();
+	/* Exercise the card's own keyboard handler without the panel filter. */
+	list->setCurrentRow(0);
+	view.focusCurrent();
+	modifiedSpace(list->itemWidget(list->currentItem()), Qt::ControlModifier);
 }
 
 void composingSearchCommands(void)

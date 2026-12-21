@@ -231,7 +231,8 @@ void PasteItem::keyPressEvent(QKeyEvent *event)
 		emit this->moveFocusPrevNext(false, false);
 		return;
 	case Qt::Key_Space:
-		emit this->previewRequested();
+		if (event->modifiers() != Qt::NoModifier) break;
+		if (!event->isAutoRepeat()) emit this->previewRequested();
 		return;
 	case Qt::Key_Delete:
 		emit this->deleteRequested();
