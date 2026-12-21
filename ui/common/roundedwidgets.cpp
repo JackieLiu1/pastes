@@ -115,8 +115,7 @@ SurfaceKey surfaceStyle(QWidget *widget, RoundedRole role)
 			style.radius = 10;
 			break;
 		}
-		/* The panel menu's background lasts only for the button press. */
-		if (widget->objectName() != "PanelMenu" && widget->underMouse())
+		if (widget->underMouse())
 			style.fill = QColor(dark ? "#333333" : "#E3EAE0");
 		if (static_cast<QPushButton *>(widget)->isDown())
 			style.fill = QColor(dark ? "#3D3D3D" : "#D7E1D3");

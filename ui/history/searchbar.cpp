@@ -1,4 +1,5 @@
 #include "ui/history/searchbar.h"
+#include "ui/history/controlmotion.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -6,32 +7,15 @@
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QPainter>
-#include <QStyle>
+
+using ControlMotion::animate;
+using ControlMotion::blend;
 
 namespace {
 
 constexpr int iconWidth = 38;
 constexpr int strokeTime = 200;
 constexpr int crossDelay = 36;
-
-void animate(QWidget *widget, QVariantAnimation &motion, bool on)
-{
-	motion.setDirection(on ? QAbstractAnimation::Forward : QAbstractAnimation::Backward);
-	const int target = on ? motion.duration() : 0;
-	if (!widget->isVisible() || widget->style()->styleHint(QStyle::SH_Widget_Animation_Duration) <= 0) {
-		motion.stop();
-		motion.setCurrentTime(target);
-	} else if (motion.state() == QAbstractAnimation::Stopped && motion.currentTime() != target) {
-		motion.start();
-	}
-}
-
-QColor blend(const QColor &from, const QColor &to, qreal amount)
-{
-	return QColor::fromRgbF(from.redF() + (to.redF()-from.redF())*amount,
-		from.greenF() + (to.greenF()-from.greenF())*amount,
-		from.blueF() + (to.blueF()-from.blueF())*amount);
-}
 
 class SearchIcon final : public QAbstractButton
 {

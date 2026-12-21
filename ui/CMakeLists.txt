@@ -3,6 +3,8 @@ add_library(pastes_ui STATIC
 
     history/historyview.cpp history/historyview.h
     history/historytabs.cpp history/historytabs.h
+    history/panelmenubutton.cpp history/panelmenubutton.h
+    history/controlmotion.h
     history/mainframe.cpp history/mainframe.h
     history/searchbar.cpp history/searchbar.h
     history/cardinteraction.cpp history/cardinteraction.h

@@ -1,5 +1,6 @@
 #include "ui/history/historyview.h"
 #include "ui/history/historytabs.h"
+#include "ui/history/panelmenubutton.h"
 #include "ui/cards/pasteitem.h"
 #include "ui/history/searchbar.h"
 #include "ui/history/cardswipe.h"
@@ -106,7 +107,6 @@ HistoryView::HistoryView(HistoryService &history, QWidget *window)
 	connect(this, &MainFrame::selectPlainTextItem, this, [this](void) {
 		if (PasteItem *card = currentCard()) card->copyData(true);
 	});
-	connect(m_menuButton, &QPushButton::clicked, this, &HistoryView::menuRequested);
 	connect(&m_history, &HistoryService::entryAdded, this, &HistoryView::addEntry);
 	connect(&m_history, &HistoryService::entryRemoved, this, &HistoryView::removeEntry);
 	connect(&m_history, &HistoryService::entryReplacing, this, [this](EntryId previous, EntryId replacement) {
@@ -434,13 +434,7 @@ void HistoryView::setupUi(void)
 	QObject::connect(this->m_search, &SearchBar::moveFocusPrevNext,
 			 this, &HistoryView::moveSelection);
 
-	this->m_menuButton = new RoundedButton(this);
-	this->m_menuButton->setObjectName("PanelMenu");
-	this->m_menuButton->setText(QStringLiteral("⋯"));
-	this->m_menuButton->setToolTip(QObject::tr("Menu"));
-	this->m_menuButton->setAccessibleName(QObject::tr("Menu"));
-	this->m_menuButton->setFixedSize(36, 36);
-	this->m_menuButton->setFlat(true);
+	m_menuButton = new PanelMenuButton(this);
 
 	this->m_list = new HistoryList(this);
 	this->m_list->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -673,7 +667,7 @@ void HistoryView::resizeEvent(QResizeEvent *event)
 }
 
 QSize HistoryView::cardSize(void) const { return Platform::cardSize(m_window->size()); }
-QWidget *HistoryView::menuAnchor(void) const { return m_menuButton; }
+QMenu *HistoryView::panelMenu(void) const { return m_menuButton->panelMenu(); }
 
 void HistoryView::clearSearch(void)
 {

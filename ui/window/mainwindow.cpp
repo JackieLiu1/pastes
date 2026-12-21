@@ -230,7 +230,7 @@ void MainWindow::updateTrayPanelAction(void)
 void MainWindow::setupTrayIcon(void)
 {
 	QMenu *tray_menu = new QMenu(this);
-	QMenu *panel_menu = new QMenu(this->__main_frame->menuAnchor());
+	QMenu *panel_menu = this->__main_frame->panelMenu();
 
 	if (Platform::menuAppearance().showPanelAction) {
 		this->__show_action = new QAction(this);
@@ -265,9 +265,6 @@ void MainWindow::setupTrayIcon(void)
 	});
 	tray_menu->addAction(quit_action);
 	panel_menu->addAction(quit_action);
-	QObject::connect(this->__main_frame, &HistoryView::menuRequested, this, [this, panel_menu](void) {
-		Platform::popupMenu(panel_menu, this->__main_frame->menuAnchor());
-	});
 
 	this->__tray_icon = new TrayIcon(this);
 	this->__tray_icon->setIcon(Platform::trayIcon());

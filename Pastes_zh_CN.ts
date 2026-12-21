@@ -264,18 +264,17 @@
         <translation>Pastes</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="445"/>
-        <location filename="ui/history/historyview.cpp" line="446"/>
+        <location filename="ui/history/panelmenubutton.cpp" line="21"/>
         <source>Menu</source>
         <translation>菜单</translation>
     </message>
     <message>
-        <location filename="ui/history/searchbar.cpp" line="42"/>
+        <location filename="ui/history/searchbar.cpp" line="26"/>
         <source>Clear search</source>
         <translation>清除搜索</translation>
     </message>
     <message>
-        <location filename="ui/history/searchbar.cpp" line="232"/>
+        <location filename="ui/history/searchbar.cpp" line="216"/>
         <source>Type to search</source>
         <translation>输入即可搜索</translation>
     </message>

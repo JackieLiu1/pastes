@@ -20,6 +20,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
@@ -27,6 +28,7 @@
 #include <QSettings>
 #include <QScrollBar>
 #include <QTemporaryDir>
+#include <QVariantAnimation>
 #include <memory>
 
 namespace {
@@ -118,6 +120,54 @@ void trayPanelActionFollowsVisibility(void)
 		"Shortcut toggle could not reopen after direct dismissal");
 	window.hide_window();
 	waitUntil([&] { return !window.isVisible(); });
+}
+
+void panelMenuMotion(void)
+{
+	WindowFixture fixture;
+	auto &window = fixture.window;
+	auto *button = window.findChild<QPushButton *>("PanelMenu");
+	auto *menu = window.findChild<HistoryView *>()->panelMenu();
+	require(button && menu && menu->parentWidget() == button && !button->accessibleName().isEmpty(),
+		"Missing panel menu anchor or accessible label");
+	require(menu->actions().contains(window.findChild<QAction *>("SettingsAction")) &&
+		menu->actions().contains(window.findChild<QAction *>("AboutAction")),
+		"Panel menu lost the shared application actions");
+	auto *motion = button->findChild<QVariantAnimation *>("PanelMenuMotion");
+	require(motion, "Missing panel menu animation");
+	window.show_window();
+	auto *search = window.findChild<QLineEdit *>();
+	search->setText("保留搜索");
+	const QRect bounds = button->geometry();
+	int opened = 0, dismissed = 0;
+	QObject::connect(menu, &QMenu::aboutToShow, &window, [&] { ++opened; });
+	QObject::connect(menu, &QMenu::aboutToHide, &window, [&] { ++dismissed; });
+	for (bool keyboard : {false, true}) {
+		int progress = 0;
+		QTimer::singleShot(0, menu, [&] {
+			if (motion->state() == QAbstractAnimation::Running)
+				motion->setCurrentTime(keyboard ? motion->duration() : motion->duration()/2);
+			progress = motion->currentTime();
+			QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+			QCoreApplication::sendEvent(menu, &escape);
+			if (menu->isVisible()) menu->close();
+		});
+		if (keyboard) {
+			button->setFocus();
+			QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+			QCoreApplication::sendEvent(button, &enter);
+		} else {
+			button->click();
+		}
+		require(progress > 0 && motion->direction() == QAbstractAnimation::Backward &&
+			motion->currentTime() <= progress, "Menu dismissal jumped past the visible strokes");
+		require(opened == dismissed && button->geometry() == bounds && window.isVisible() &&
+			search->text() == "保留搜索", "Dismissing the panel menu disturbed history");
+	}
+	require(opened == 2, "Click and keyboard activation did not each open the panel menu once");
+	window.hide();
+	require(motion->state() == QAbstractAnimation::Stopped && motion->currentTime() == 0,
+		"Hiding the panel retained the open menu glyph");
 }
 
 void pasteHidesBeforeClipboardWrite(void)
@@ -773,6 +823,7 @@ int main(int argc, char **argv)
 		return failures ? 1 : 0;
 	}
 	int failures = runTest("tray history action follows visibility and pending animations", trayPanelActionFollowsVisibility);
+	failures += runTest("panel button follows menu tracking and cancellation", panelMenuMotion);
 	failures += runTest("paste hides before search reset and clipboard writes", pasteHidesBeforeClipboardWrite);
 	failures += runTest("normal opening follows hidden leading copies", openingFollowsHiddenCopies);
 	failures += runTest("metadata and replay preserve the next opening", metadataDoesNotResetOpening);

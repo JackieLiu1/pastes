@@ -75,10 +75,6 @@ QListWidget::item, QListWidget::item:hover, QListWidget::item:selected {
 	font-size: 13px; color: #293A35;
 	selection-background-color: #CDEADC; selection-color: #20362C;
 }
-#PanelMenu {
-	background: transparent; border: 0;
-	font-size: 24px; color: #303735;
-}
 QMenu { background: #FFFDF8; color: #293A35; border: 1px solid #D8DED2; padding: 6px; }
 QMenu::item { padding: 7px 22px 7px 12px; border-radius: 5px; }
 QMenu::item:selected { background: #E0EDE4; color: #237B68; }

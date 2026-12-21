@@ -10,6 +10,8 @@
 
 class SearchBar;
 class HistoryTabs;
+class PanelMenuButton;
+class QMenu;
 class PasteItem;
 class QListWidget;
 class QListWidgetItem;
@@ -38,11 +40,10 @@ public:
 	void setPrimaryShortcut(const QString &shortcut);
 	void setRecordingEnabled(bool enabled);
 	void setKeyboardHintsVisible(bool visible);
-	QWidget *menuAnchor(void) const;
+	QMenu *panelMenu(void) const;
 
 signals:
 	void hideRequested(void);
-	void menuRequested(void);
 	void copyRequested(HistoryEntry entry, bool plainText, bool paste);
 	void previewRequested(HistoryEntry entry);
 	void renameFavoriteRequested(HistoryEntry entry);
@@ -100,7 +101,7 @@ private:
 	QLabel *m_recordingStatus = nullptr;
 	QLabel *m_empty = nullptr;
 	QLabel *m_undoHint = nullptr;
-	QPushButton *m_menuButton = nullptr;
+	PanelMenuButton *m_menuButton = nullptr;
 	HistoryTabs *m_tabs = nullptr;
 	QPushButton *m_undoButton = nullptr;
 	QShortcut *m_undoShortcut = nullptr;
