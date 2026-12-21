@@ -28,7 +28,8 @@ set(pastes_install_directories
     etc/xdg/autostart usr/share/doc/pastes usr/share/applications
     usr/share/icons/hicolor/scalable/apps)
 if(PASTES_LINUX_BUNDLE_QT)
-    list(APPEND pastes_install_directories "${PASTES_LINUX_INSTALL_DIR}/lib")
+    list(APPEND pastes_install_directories "${PASTES_LINUX_INSTALL_DIR}/lib"
+        "${PASTES_LINUX_INSTALL_DIR}/plugins/platforminputcontexts")
     foreach(plugin IN LISTS PASTES_QT_PLUGINS)
         get_filename_component(directory "${plugin}" DIRECTORY)
         list(APPEND pastes_install_directories

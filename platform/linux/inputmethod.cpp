@@ -16,6 +16,7 @@ void Platform::prepareInputMethod(void)
 	const QDir app = QFileInfo(QFileInfo("/proc/self/exe").symLinkTarget()).absoluteDir();
 	QStringList paths = qEnvironmentVariable("QT_PLUGIN_PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts);
 	paths << (app.exists("qt.conf") ? app.filePath("plugins") : QLibraryInfo::path(QLibraryInfo::PluginsPath));
+	paths << app.absolutePath(); // Qt also searches beside the executable in the build tree.
 	bool hasIBus = false;
 	for (const QString &path : paths) {
 		const QDir plugins(path + "/platforminputcontexts");

@@ -6,6 +6,22 @@ if(NOT PASTES_LINUX_BUNDLE_QT)
     return()
 endif()
 
+# Build against the same private Qt API as the packaged runtime. A system
+# Fcitx plugin may be absent or linked against a different Qt installation.
+find_package(Qt6 REQUIRED COMPONENTS DBus)
+set(fcitx_dir "${PROJECT_SOURCE_DIR}/3rd/fcitx-qt6-platforminputcontext")
+add_subdirectory("${fcitx_dir}" fcitx)
+add_dependencies(pastes fcitxplatforminputcontextplugin-qt6)
+set_target_properties(fcitxplatforminputcontextplugin-qt6 PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/platforminputcontexts"
+    INSTALL_RPATH "$ORIGIN/../../lib"
+    INSTALL_RPATH_USE_LINK_PATH FALSE)
+install(TARGETS fcitxplatforminputcontextplugin-qt6
+    LIBRARY DESTINATION "${PASTES_LINUX_INSTALL_DIR}/plugins/platforminputcontexts"
+    PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
+install(FILES "${fcitx_dir}/COPYING.BSD" DESTINATION usr/share/doc/pastes
+    RENAME COPYING.fcitx)
+
 function(pastes_imported_location target output)
     foreach(property IMPORTED_LOCATION_RELEASE IMPORTED_LOCATION_RELWITHDEBINFO
             IMPORTED_LOCATION_MINSIZEREL IMPORTED_LOCATION_DEBUG IMPORTED_LOCATION)
@@ -21,7 +37,7 @@ endfunction()
 # Seeds must include every directly linked module, especially Sql: no image or
 # platform plugin necessarily depends on it.
 set(PASTES_QT_RUNTIME_SEEDS)
-foreach(module Core Gui Widgets Sql Network)
+foreach(module Core Gui Widgets Sql Network DBus)
     pastes_imported_location(Qt6::${module} location)
     list(APPEND PASTES_QT_RUNTIME_SEEDS "${location}")
 endforeach()
@@ -60,8 +76,6 @@ endforeach()
 foreach(plugin platforms/libqoffscreen.so
         platforminputcontexts/libcomposeplatforminputcontextplugin.so
         platforminputcontexts/libibusplatforminputcontextplugin.so
-        platforminputcontexts/libfcitxplatforminputcontextplugin.so
-        platforminputcontexts/libfcitx5platforminputcontextplugin.so
         imageformats/libqgif.so imageformats/libqjpeg.so
         imageformats/libqwebp.so imageformats/libqico.so)
     if(EXISTS "${PASTES_QT_PLUGIN_DIR}/${plugin}")

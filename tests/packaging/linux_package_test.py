@@ -42,17 +42,20 @@ def check_package(root):
         raise RuntimeError("The /opt/pastes translation is missing")
     if not (runtime / "LICENSE.txt").is_file():
         raise RuntimeError("The /opt/pastes license is missing")
+    if not (root / "usr/share/doc/pastes/COPYING.fcitx").is_file():
+        raise RuntimeError("The Fcitx plugin license is missing")
     for pattern in ("libQt6*.so*", "libicu*.so*"):
         for path in root.rglob(pattern):
             if runtime not in path.resolve().parents:
                 raise RuntimeError("Bundled library outside /opt/pastes: " + str(path))
     if not (runtime / "qt.conf").is_file():
         raise RuntimeError("The private Qt plugin configuration is missing")
-    for module in ("Core", "Gui", "Widgets", "Sql", "Network"):
+    for module in ("Core", "Gui", "Widgets", "Sql", "Network", "DBus"):
         library = runtime / "lib" / ("libQt6" + module + ".so.6")
         if not library.is_file():
             raise RuntimeError("Missing Qt runtime SONAME: " + str(library))
     for plugin in ("platforms/libqxcb.so", "sqldrivers/libqsqlite.so",
+                   "platforminputcontexts/libfcitxplatforminputcontextplugin-qt6.so",
                    "imageformats/libqsvg.so", "iconengines/libqsvgicon.so"):
         if not (runtime / "plugins" / plugin).is_file():
             raise RuntimeError("Missing required Qt plugin: " + plugin)

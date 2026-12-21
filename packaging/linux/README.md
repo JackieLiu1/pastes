@@ -9,10 +9,10 @@ the format. Unknown distributions produce a TGZ archive.
 On Debian or Ubuntu, install the build and packaging dependencies:
 
 ```sh
-sudo apt-get install build-essential cmake qt6-base-dev qt6-tools-dev \
-    qt6-tools-dev-tools libqt6svg6 libqt6sql6-sqlite qt6-image-formats-plugins \
-    libglib2.0-dev libxtst-dev libx11-dev libxi-dev libxcb-res0-dev \
-    pkg-config dpkg-dev patchelf
+sudo apt-get install build-essential cmake qt6-base-dev qt6-base-private-dev \
+    qt6-tools-dev qt6-tools-dev-tools libqt6svg6 libqt6sql6-sqlite \
+    qt6-image-formats-plugins libglib2.0-dev libxtst-dev libx11-dev \
+    libxi-dev libxcb-res0-dev libxkbcommon-dev pkg-config dpkg-dev patchelf
 ```
 
 For a self-built Qt 6.3 or newer, including on Ubuntu 20.04, install the
@@ -20,15 +20,15 @@ system dependencies without the distribution's Qt packages:
 
 ```sh
 sudo apt-get install build-essential cmake libglib2.0-dev libxtst-dev \
-    libx11-dev libxi-dev libxcb-res0-dev pkg-config dpkg-dev patchelf
+    libx11-dev libxi-dev libxcb-res0-dev libxkbcommon-dev pkg-config dpkg-dev patchelf
 ```
 
 Point `CMAKE_PREFIX_QT_PATH` at the Qt installation prefix, rather than its
 source directory. Pastes adds this prefix to `CMAKE_PREFIX_PATH` before
 finding Qt; the standard `CMAKE_PREFIX_PATH` option also remains supported.
-The Qt installation must provide Core, Gui, Widgets, Sql, Network and
-LinguistTools (from qttools). Packaging also requires the X11 platform,
-SQLite and SVG plugins from qtbase and qtsvg.
+The Qt installation must provide Core, Gui, Widgets, Sql, Network, DBus
+and LinguistTools (from qttools). Bundling requires matching Qt GUI private
+headers, `qdbusxml2cpp` and the X11 platform, SQLite and SVG plugins.
 
 ```sh
 cmake -S . -B build -DCMAKE_PREFIX_QT_PATH=/home/jackieliu/qt \
@@ -45,9 +45,9 @@ for building Pastes.
 On Kylin V11 Server, install the build and packaging dependencies:
 
 ```sh
-sudo dnf install gcc-c++ cmake qt6-qtbase-devel qt6-qttools-devel \
-    qt6-qtsvg glib2-devel libXtst-devel libX11-devel libXi-devel libxcb-devel \
-    pkgconf rpm-build chrpath patchelf
+sudo dnf install gcc-c++ cmake qt6-qtbase-devel qt6-qtbase-private-devel \
+    qt6-qttools-devel qt6-qtsvg glib2-devel libXtst-devel libX11-devel \
+    libXi-devel libxcb-devel libxkbcommon-devel pkgconf rpm-build chrpath patchelf
 ```
 
 Qt package names can differ between RPM distributions. Packages bundle Qt
@@ -104,6 +104,13 @@ libraries and plugins resolve one another without the build machine's Qt install
 SQLite, image formats, platform, input method and TLS plugins are included.
 System libraries such as glibc, X11 and OpenGL are not bundled.
 
+The default build compiles the Fcitx input context against the selected Qt 6.
+The package installs `plugins/platforminputcontexts/libfcitxplatforminputcontextplugin-qt6.so`
+under `/opt/pastes`. It accepts both `QT_IM_MODULE=fcitx` and `QT_IM_MODULE=fcitx5`.
+The desktop still provides the input method daemon and dictionaries.
+To check which plugin loads, fully quit Pastes, then run
+`QT_DEBUG_PLUGINS=1 QT_IM_MODULE=fcitx /opt/pastes/pastes --show` in the desktop session.
+
 In bundled mode, DEB declares system runtime dependencies explicitly and
 disables `dpkg-shlibdeps`, as self-built Qt has no dpkg library metadata.
 RPM retains automatic system dependency discovery and excludes private
@@ -111,8 +118,9 @@ Qt/ICU provides and requires. The Secret Service helper is a system runtime
 dependency in both formats.
 
 Set `-DPASTES_LINUX_BUNDLE_QT=OFF` to build a smaller package using system
-Qt. That mode also installs the executable in `/opt/pastes`, uses
-`dpkg-shlibdeps` for DEB and declares the system SQLite and SVG plugin packages.
+Qt and its input method plugins. This skips the bundled Fcitx build and keeps
+the executable in `/opt/pastes`. DEB uses `dpkg-shlibdeps` and declares the
+system SQLite and SVG plugin packages.
 For a bundled staging installation, use `DESTDIR=/path/to/stage cmake --install build`.
 
 The interface follows the session's message locale. Installing the Chinese

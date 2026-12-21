@@ -55,7 +55,9 @@ X11 连接在后台线程创建和释放，关闭连接时释放按键注册；�
 
 浏览卡片时也启用输入法，候选窗口跟随搜索框光标。收到预编辑文字或直接上屏的文字时，
 焦点转到搜索框。只有单独按空格才会预览，Ctrl+Space 等组合键留给输入法和系统。
-Linux 会话指定 Fcitx 但当前 Qt 6 缺少对应插件时，Pastes 尝试通过 Qt 的 IBus 插件
+Linux 默认随包编译与私有 Qt 6 匹配的 Fcitx 插件，支持 `QT_IM_MODULE=fcitx` 和
+`fcitx5`。桌面会话负责运行输入法服务。使用系统 Qt 且缺少 Fcitx 插件时，
+如果会话指定了 Fcitx，Pastes 尝试通过 Qt 的 IBus 插件
 连接 Fcitx 5 提供的 IBus portal。该选择在创建 QApplication 前完成，不修改桌面配置。
 
 Linux 面板的 GUI 线程另有独立 X11 连接，窗口映射后才设置原生焦点。
