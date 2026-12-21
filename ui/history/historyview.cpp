@@ -9,6 +9,7 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QFocusEvent>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QJsonDocument>
 #include <QLabel>
@@ -90,6 +91,7 @@ HistoryView::HistoryView(HistoryService &history, QWidget *window)
 	: MainFrame(window), m_history(history), m_window(window)
 {
 	setFocusPolicy(Qt::TabFocus);
+	setAttribute(Qt::WA_InputMethodEnabled);
 	setupUi();
 	m_interaction = new CardInteractionController(window, m_list, m_swipe, m_reflow, m_scroll);
 	connect(m_interaction, &CardInteractionController::deleteRequested, this, [this](PasteItem *card) {
@@ -598,6 +600,33 @@ bool HistoryView::eventFilter(QObject *object, QEvent *event)
 		m_empty->setGeometry(QRect(QPoint(), static_cast<QResizeEvent *>(event)->size()));
 	if (object == m_list->viewport() && (event->type() == QEvent::Show || event->type() == QEvent::Resize))
 		refreshCards();
+	/* Some input methods filter native keys before ShortcutOverride. Accept
+	 * composition while browsing, then hand the first edit to search. */
+	if ((event->type() == QEvent::InputMethod || event->type() == QEvent::InputMethodQuery) &&
+	    object == QApplication::focusWidget() && m_window->isVisible()) {
+		auto *target = QApplication::focusWidget();
+		if (target != this && !(qobject_cast<PasteItem *>(target) && isAncestorOf(target)))
+			return MainFrame::eventFilter(object, event);
+		auto *search = m_search->findChild<LineEdit *>();
+		if (event->type() == QEvent::InputMethodQuery) {
+			/* Candidate windows need the search caret even for engines
+			 * which only deliver a final commit to the application. */
+			auto *query = static_cast<QInputMethodQueryEvent *>(event);
+			QCoreApplication::sendEvent(search, query);
+			const QPoint offset = search->mapTo(this, QPoint()) - target->mapTo(this, QPoint());
+			for (auto field : {Qt::ImCursorRectangle, Qt::ImAnchorRectangle, Qt::ImInputItemClipRectangle}) {
+				if (query->value(field).isValid())
+					query->setValue(field, query->value(field).toRectF().translated(offset));
+			}
+			return true;
+		}
+		auto *input = static_cast<QInputMethodEvent *>(event);
+		if (!input->preeditString().isEmpty() || !input->commitString().isEmpty()) {
+			search->setFocus();
+			QCoreApplication::sendEvent(search, input);
+			return true;
+		}
+	}
 	if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
 	    m_window->isVisible() && QApplication::activeWindow() == m_window) {
 		LineEdit *search = m_search->findChild<LineEdit *>("", Qt::FindDirectChildrenOnly);
@@ -730,6 +759,7 @@ PasteItem *HistoryView::bindCard(QListWidgetItem *item)
 	if (auto *existing = m_cards.value(id).data()) return existing;
 	QScopedValueRollback<bool> guard(m_refreshing, true);
 	auto *card = new PasteItem(nullptr, item);
+	card->setAttribute(Qt::WA_InputMethodEnabled);
 	m_cards.insert(id, card);
 	card->bind(content);
 	card->setSelected(item->isSelected());

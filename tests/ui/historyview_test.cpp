@@ -418,6 +418,35 @@ void searchInputMethod(void)
 	QKeyEvent latin(QEvent::KeyPress, Qt::Key_O, Qt::NoModifier, "o");
 	QCoreApplication::sendEvent(QApplication::focusWidget(), &latin);
 	require(search->text() == "o", "Direct Latin typing was lost or duplicated");
+
+	search->clear();
+	for (QWidget *target : {list->itemWidget(list->item(0)), static_cast<QWidget *>(&view)}) {
+		require(target, "Missing input method target");
+		target->setFocus();
+		QInputMethodQueryEvent query(Qt::ImEnabled | Qt::ImCursorRectangle);
+		QCoreApplication::sendEvent(target, &query);
+		require(target->hasFocus() && target->testAttribute(Qt::WA_InputMethodEnabled) &&
+			query.value(Qt::ImEnabled).toBool(),
+			"Browsing disabled the input method before a switch or first key");
+		require(target->mapToGlobal(query.value(Qt::ImCursorRectangle).toRect().topLeft()) ==
+			search->mapToGlobal(search->inputMethodQuery(Qt::ImCursorRectangle).toRect().topLeft()),
+			"Candidate window was not anchored at the search caret");
+		QInputMethodEvent empty;
+		QCoreApplication::sendEvent(target, &empty);
+		require(target->hasFocus(), "An empty input method update interrupted browsing");
+		if (target == &view) {
+			QInputMethodEvent start("shi", {});
+			QCoreApplication::sendEvent(target, &start);
+			require(search->hasFocus() && search->text().isEmpty(),
+				"Native preedit did not reach the search editor");
+		}
+		QInputMethodEvent result;
+		result.setCommitString(QString::fromUtf8("是"));
+		QCoreApplication::sendEvent(QApplication::focusWidget(), &result);
+		require(search->hasFocus() && search->text() == QString::fromUtf8("是") &&
+			list->item(1)->isHidden(), "Direct input method commit did not filter once");
+		search->clear();
+	}
 }
 
 void searchNavigationGeometry(void)
