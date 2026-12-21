@@ -60,6 +60,8 @@ endforeach()
 foreach(plugin platforms/libqoffscreen.so
         platforminputcontexts/libcomposeplatforminputcontextplugin.so
         platforminputcontexts/libibusplatforminputcontextplugin.so
+        platforminputcontexts/libfcitxplatforminputcontextplugin.so
+        platforminputcontexts/libfcitx5platforminputcontextplugin.so
         imageformats/libqgif.so imageformats/libqjpeg.so
         imageformats/libqwebp.so imageformats/libqico.so)
     if(EXISTS "${PASTES_QT_PLUGIN_DIR}/${plugin}")
