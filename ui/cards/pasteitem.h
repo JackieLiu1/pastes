@@ -43,6 +43,7 @@ public:
 	void setFavoriteVisible(bool visible);
 	void setFavoriteMoves(bool left, bool right);
 	void copyData(bool plainText = false, bool paste = true);
+	void setSearchQuery(const QString &query) { m_context->setSearchQuery(query); }
 	void setQuickPasteNumber(int number);
 	void setSelected(bool selected);
 	void setPressed(bool pressed);

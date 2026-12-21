@@ -816,9 +816,11 @@ void HistoryView::refreshCards(void)
 			card->hide();
 		}
 	}
+	const QString query = m_search->findChild<LineEdit *>()->text();
 	for (auto *item : keep) {
 		auto *card = bindCard(item);
 		const int number = rowData(item)->number;
+		card->setSearchQuery(query);
 		card->setQuickPasteNumber(number);
 		card->setFavoriteVisible(m_favoritesOnly && card->entry()->favorite);
 		card->setFavoriteMoves(m_favoritesOnly && number > 1,

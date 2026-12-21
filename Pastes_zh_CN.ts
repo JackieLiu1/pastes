@@ -102,18 +102,18 @@
         <translation>个文件</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitemcontext.cpp" line="327"/>
+        <location filename="ui/cards/pasteitemcontext.cpp" line="494"/>
         <source>px</source>
         <translation>像素</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitemcontext.cpp" line="346"/>
-        <location filename="ui/cards/pasteitemcontext.cpp" line="365"/>
+        <location filename="ui/cards/pasteitemcontext.cpp" line="513"/>
+        <location filename="ui/cards/pasteitemcontext.cpp" line="532"/>
         <source>characters</source>
         <translation>字符</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitemcontext.cpp" line="380"/>
+        <location filename="ui/cards/pasteitemcontext.cpp" line="547"/>
         <source>MultiPath</source>
         <translation>多个文件</translation>
     </message>

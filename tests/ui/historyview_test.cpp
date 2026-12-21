@@ -254,6 +254,68 @@ void favoritesFilter(void)
 		"Empty favorites retained a hidden selection");
 }
 
+void searchHighlights(void)
+{
+	MemoryRepository repository;
+	HistoryService history(repository);
+	QWidget window;
+	window.setAttribute(Qt::WA_DontShowOnScreen);
+	window.resize(900, 440);
+	HistoryView view(history, &window);
+	QVBoxLayout layout(&window);
+	layout.addWidget(&view);
+	const QString text = "发布\n\n发布\n\n<b>Release</b>";
+	/* QLabel clips an unbroken word instead of wrapping it mid-word. */
+	const QString word = QString("Release").repeated(12);
+	const QString html = "<b>发</b>布<br><i>" + word + "</i>";
+	auto rich = textEntry("发布\n" + word);
+	rich->mimeData->setHtml(html);
+	history.load();
+	repository.finishLoad({textEntry(text), rich});
+	window.show();
+	auto *list = view.findChild<QListWidget *>();
+	list->doItemsLayout();
+	auto *search = view.findChild<LineEdit *>();
+	auto *plain = list->itemWidget(list->item(0))->findChild<QLabel *>("ContextTextFrame");
+	auto *styled = list->itemWidget(list->item(1))->findChild<QLabel *>("ContextTextFrame");
+	const auto original = plain->grab().toImage();
+	const auto formatted = styled->grab().toImage();
+
+	/* Count separate bands of jade, independent of glyphs, fonts and DPI. */
+	auto bands = [](QLabel *label) {
+		const auto image = label->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+		int count = 0;
+		bool previous = false;
+		for (int y = 0; y < image.height(); ++y) {
+			const auto *pixels = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+			bool hit = false;
+			for (int x = 0; x < image.width(); ++x) {
+				const QRgb pixel = pixels[x];
+				if (qAlpha(pixel) > 50 && qGreen(pixel) - qRed(pixel) > 20 &&
+					qBlue(pixel) > qRed(pixel)) {
+					hit = true;
+					break;
+				}
+			}
+			if (hit && !previous) ++count;
+			previous = hit;
+		}
+		return count;
+	};
+	search->setText("发布");
+	require(bands(plain) == 2 && bands(styled) == 1,
+		"Missing repeated Chinese matches or a match across rich formatting");
+	search->setText("rELEASE");
+	require(bands(plain) == 1 && bands(styled) == 1,
+		"Changing the query left stale matches or rewrapped a long word");
+	require(plain->textFormat() == Qt::PlainText && plain->text() == text &&
+		styled->textFormat() == Qt::RichText && styled->text() == html &&
+		rich->mimeData->html() == html, "Highlighting changed the label or copied HTML");
+	search->clear();
+	require(plain->grab().toImage() == original && styled->grab().toImage() == formatted,
+		"Clearing search did not restore the original card rendering");
+}
+
 void longTextCards(void)
 {
 	MemoryRepository repository;
@@ -1765,6 +1827,7 @@ int main(int argc, char **argv)
 	failures += runTest("card thumbnails decode on paint and expire while browsing", cardThumbnailCache);
 	failures += runTest("deferred thumbnails cancel on hide and repaint on completion", deferredThumbnails);
 	failures += runTest("mixed image copies retain pixels independently of file paths", mixedImageCopies);
+	failures += runTest("jade search matches in plain and formatted text", searchHighlights);
 	failures += runTest("bounded card excerpts retain complete search, copy and preview", longTextCards);
 	failures += runTest("source icons keep uniform visible bounds on HiDPI screens", sourceIconPresentation);
 	failures += runTest("source icon minification filters fine detail", sourceIconDownsampling);

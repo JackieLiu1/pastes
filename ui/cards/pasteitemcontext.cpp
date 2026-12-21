@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
+#include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QtCore/qapplicationstatic.h>
 #include <QCache>
@@ -15,6 +17,7 @@
 #include <QPixmap>
 #include <QPair>
 #include <QList>
+#include <QTextBlock>
 #include <QGraphicsDropShadowEffect>
 #include <QDebug>
 #include <QtMath>
@@ -369,6 +372,114 @@ void FileFrame::resizeEvent(QResizeEvent *event)
 	TextFrame::resizeEvent(event);
 }
 
+/* Lay out only the bounded excerpt, and only while searching. Keep the
+ * original label and clipboard data intact, including any rich formatting. */
+class StackedWidget::TextPreview final : public TextFrame
+{
+public:
+	using TextFrame::TextFrame;
+
+	void setSearchQuery(const QString &query)
+	{
+		if (query == m_query) return;
+		m_query = query;
+		if (query.isEmpty()) m_document.reset();
+		update();
+	}
+
+protected:
+	void paintEvent(QPaintEvent *event) override;
+
+private:
+	QRect prepareLayout(void);
+	void drawMatch(QPainter &painter, const QTextCursor &match) const;
+	QString m_query;
+	std::unique_ptr<QTextDocument> m_document;
+};
+
+QRect StackedWidget::TextPreview::prepareLayout(void)
+{
+	/* Match QLabel's indent, word wrapping and plain-text tab stops. */
+	const bool rtl = text().isRightToLeft();
+	const int automatic = frameWidth() ? fontMetrics().horizontalAdvance('x')/2 : 0;
+	const int inset = indent() >= 0 ? indent() : automatic;
+	const QRect area = contentsRect().adjusted(rtl ? 0 : inset, inset, rtl ? -inset : 0, 0);
+	if (area.isEmpty()) return {};
+	if (!m_document || m_document->defaultFont() != font()) {
+		const bool rich = textFormat() == Qt::RichText;
+		m_document = std::make_unique<QTextDocument>();
+		m_document->setDocumentMargin(0);
+		m_document->setDefaultFont(font());
+		QTextOption option(Qt::AlignLeft);
+		option.setTextDirection(rtl ? Qt::RightToLeft : Qt::LeftToRight);
+		option.setWrapMode(QTextOption::WordWrap);
+		if (!rich)
+			option.setTabStopDistance(qRound(QFontMetricsF(font()).horizontalAdvance('x')*8));
+		m_document->setDefaultTextOption(option);
+		if (rich) m_document->setHtml(text());
+		else m_document->setPlainText(text().replace('\r', ' '));
+	}
+	if (m_document->textWidth() != area.width()) m_document->setTextWidth(area.width());
+	return area;
+}
+
+void StackedWidget::TextPreview::drawMatch(QPainter &painter, const QTextCursor &match) const
+{
+	/* One match can cross several visual lines within the same block. */
+	const auto block = match.block();
+	const QPointF origin = m_document->documentLayout()->blockBoundingRect(block).topLeft();
+	const int start = match.selectionStart() - block.position();
+	const int end = match.selectionEnd() - block.position();
+	const auto *lines = block.layout();
+	for (int i = 0; i < lines->lineCount(); ++i) {
+		const auto line = lines->lineAt(i);
+		if (line.textStart() >= end) break;
+		const int first = qMax(start, line.textStart());
+		const int last = qMin(end, line.textStart() + line.textLength());
+		if (first >= last) continue;
+		const qreal x = line.cursorToX(first);
+		const QRectF mark(x, line.y(), line.cursorToX(last) - x, line.height());
+		painter.drawRoundedRect(mark.normalized().translated(origin).adjusted(-1, 0, 1, 0), 3, 3);
+	}
+}
+
+void StackedWidget::TextPreview::paintEvent(QPaintEvent *event)
+{
+	if (m_query.isEmpty()) return TextFrame::paintEvent(event);
+	const QRect area = prepareLayout();
+	if (area.isEmpty()) return;
+	QTextCursor match = m_document->find(m_query);
+	if (match.isNull()) return TextFrame::paintEvent(event);
+
+	/* Code cards have a dark surface even with the light theme. */
+	const QColor normal = palette().color(foregroundRole());
+	const bool dark = normal.lightness() > 127;
+	QColor tint(dark ? "#57CFA4" : "#48B98D");
+	tint.setAlphaF(0.29);
+	QTextCharFormat ink;
+	ink.setForeground(QColor(dark ? "#C5F8E1" : "#0A503E"));
+	QPainter painter(this);
+	painter.setClipRect(area.adjusted(-1, 0, 1, 0));
+	painter.translate(area.topLeft());
+	painter.setRenderHint(QPainter::Antialiasing);
+	painter.setPen(Qt::NoPen);
+	painter.setBrush(tint);
+	QAbstractTextDocumentLayout::PaintContext context;
+	context.palette = palette();
+	context.palette.setColor(QPalette::Text, normal);
+	for (; !match.isNull(); match = m_document->find(m_query, match)) {
+		context.selections.append({match, ink});
+		drawMatch(painter, match);
+	}
+	painter.setClipRect(QRect(QPoint(), area.size()));
+	m_document->documentLayout()->draw(&painter, context);
+}
+
+void StackedWidget::setSearchQuery(const QString &query)
+{
+	if (m_textPreview) m_textPreview->setSearchQuery(query);
+}
+
 StackedWidget::StackedWidget(QWidget *parent) : QStackedWidget(parent)
 {
 	this->setObjectName("Context");
@@ -392,16 +503,16 @@ void StackedWidget::setText(QString &s)
 		this->addWidget(new ColorFrame(s, this));
 		return;
 	}
-	TextFrame *text_frame = new TextFrame(this);
+	m_textPreview = new TextPreview(this);
 
 	/* Cards only display a short excerpt. Keep the full value in the entry
 	 * and search text, without making QLabel lay out a multi-megabyte log. */
-	text_frame->setTextFormat(Qt::PlainText);
-	text_frame->setText(textPreview(s));
-	text_frame->setIndent(4);
-	text_frame->setMaskFrameText(QString("%1 ").arg(s.size()) + QObject::tr("characters"));
+	m_textPreview->setTextFormat(Qt::PlainText);
+	m_textPreview->setText(textPreview(s));
+	m_textPreview->setIndent(4);
+	m_textPreview->setMaskFrameText(QString("%1 ").arg(s.size()) + QObject::tr("characters"));
 
-	this->addWidget(text_frame);
+	this->addWidget(m_textPreview);
 }
 
 void StackedWidget::setRichText(QString &richText, QString &plainText)
@@ -410,17 +521,17 @@ void StackedWidget::setRichText(QString &richText, QString &plainText)
 		this->addWidget(new ColorFrame(plainText, this));
 		return;
 	}
-	TextFrame *richtext_frame = new TextFrame(this);
+	m_textPreview = new TextPreview(this);
 
 	/* Do not slice HTML through tags. Oversized markup uses the plain-text
 	 * excerpt; ordinary rich snippets retain their original formatting. */
 	const QString preview = textPreview(plainText);
 	const bool excerpt = richText.size() > richPreviewLimit || preview != plainText;
-	richtext_frame->setTextFormat(excerpt ? Qt::PlainText : Qt::RichText);
-	richtext_frame->setText(excerpt ? preview : richText);
-	richtext_frame->setMaskFrameText(QString("%1 ").arg(plainText.size()) + QObject::tr("characters"));
+	m_textPreview->setTextFormat(excerpt ? Qt::PlainText : Qt::RichText);
+	m_textPreview->setText(excerpt ? preview : richText);
+	m_textPreview->setMaskFrameText(QString("%1 ").arg(plainText.size()) + QObject::tr("characters"));
 
-	this->addWidget(richtext_frame);
+	this->addWidget(m_textPreview);
 }
 
 bool StackedWidget::setUrls(QList<QUrl> &urls)

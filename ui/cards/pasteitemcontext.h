@@ -99,13 +99,12 @@ public:
 	void setImage(const HistoryEntry &entry, const QSize &originalSize);
 	void setText(QString &);
 	void setRichText(QString &richText, QString &plainText);
+	void setSearchQuery(const QString &query);
 	bool setUrls(QList<QUrl> &);
 
 private:
-	PixmapFrame	*m_pixmap_frame;
-	TextFrame	*m_text_frame;
-	TextFrame	*m_richtext_frame;
-	FileFrame	*m_file_frame;
+	class TextPreview;
+	TextPreview *m_textPreview = nullptr;
 };
 
 #endif // PASTEITEMCONTEXT_H
