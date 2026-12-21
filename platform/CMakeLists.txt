@@ -35,7 +35,7 @@ elseif(APPLE)
     )
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(pastes_platform PRIVATE
-        linux/secretstore.cpp
+        linux/secretstore.cpp linux/inputmethod.cpp
         linux/clipboardsource.cpp linux/pastetarget.cpp linux/shortcut.cpp
         linux/clipboardicon.cpp linux/clipboardicon.h
         linux/shortcutstate.h

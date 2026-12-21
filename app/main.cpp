@@ -41,6 +41,7 @@ int main(int argc, char *argv[])
 	QCoreApplication::setOrganizationName("JackieLiu");
 	QCoreApplication::setApplicationName("Pastes");
 
+	Platform::prepareInputMethod();
 	SingleApplication a(argc, argv);
 	Platform::configureApplication();
 	LoadTranlateFile(&a);
