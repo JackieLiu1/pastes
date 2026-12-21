@@ -25,3 +25,7 @@ pastes_add_contract(shortcut_linux_contract desktop shortcut_linux_test)
 add_executable(panel_linux_test panel_linux_test.cpp ${pastes_test_resources})
 target_link_libraries(panel_linux_test PRIVATE pastes_ui X11::X11 X11::Xtst)
 pastes_add_contract(panel_linux_contract offscreen panel_linux_test)
+if(PASTES_XVFB_RUN_EXECUTABLE)
+    pastes_add_contract(panel_linux_x11_contract headless
+        ${PASTES_XVFB_RUN_EXECUTABLE} -a $<TARGET_FILE:panel_linux_test> -platform xcb)
+endif()

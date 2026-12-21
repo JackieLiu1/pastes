@@ -63,8 +63,8 @@ Servers without XRes use available window PID and client-leader hints instead.
 Native Wayland source identification still needs compositor integration.
 
 The clipboard tests always check icon decoding and desktop entry matching.
-Installing `xvfb` and `xauth` also enables the isolated native X11 CTest,
-including a Qt application's unnamed hidden selection window.
+Installing `xvfb` and `xauth` also enables isolated X11 tests for clipboard
+ownership, pasting, panel focus and clicks on a simulated Fcitx candidate popup.
 
 Build and package with the same target used on Windows and macOS:
 

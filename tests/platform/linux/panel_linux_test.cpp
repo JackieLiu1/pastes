@@ -9,6 +9,7 @@
 #include <QMenu>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <X11/extensions/XTest.h>
@@ -70,6 +71,28 @@ public:
 		XSetInputFocus(display.get(), outside, RevertToPointerRoot, CurrentTime);
 		XSync(display.get(), False);
 	}
+	void candidateClick(QWidget *panel)
+	{
+		/* Match the external classic Fcitx 5 input window. It never takes
+		 * keyboard focus, just like an ordinary nonactivating popup. */
+		Display *d = display.get();
+		const Atom type = XInternAtom(d, "_NET_WM_WINDOW_TYPE", False);
+		const Atom popup = XInternAtom(d, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
+		const unsigned char names[] = "fcitx\0fcitx";
+		XChangeProperty(d, outside, type, XA_ATOM, 32, PropModeReplace,
+			reinterpret_cast<const unsigned char *>(&popup), 1);
+		/* Fcitx 5 writes the separator but omits the trailing NUL. */
+		XChangeProperty(d, outside, XA_WM_CLASS, XA_STRING, 8, PropModeReplace, names, sizeof(names)-1);
+		mouse(QPoint(120, 100), 1, true);
+		mouse(QPoint(120, 100), 1, false);
+		QEventLoop loop;
+		QTimer::singleShot(350, &loop, &QEventLoop::quit);
+		loop.exec();
+		require(panel->isVisible() && focus() == panel->winId(), "Candidate click dismissed the panel");
+		/* The same popup without the Fcitx class must still dismiss it. */
+		XDeleteProperty(d, outside, XA_WM_CLASS);
+		XSync(d, False);
+	}
 	void key(QWidget *receiver, KeySym symbol)
 	{
 		require(focus() == receiver->winId(), "Refusing to send a test key to another window");
@@ -125,6 +148,7 @@ void nativePanelLifecycle(void)
 		if (iteration % 2) {
 			input.key(&panel, XK_Escape);
 		} else {
+			if (iteration == 0) input.candidateClick(&panel);
 			/* This independent X11 window receives the click without taking
 			 * focus. A QWidget ActivationChange cannot dismiss the panel. */
 			input.mouse(QPoint(120, 100), 1, true);

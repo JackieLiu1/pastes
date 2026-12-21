@@ -9,10 +9,12 @@
 #include <QSocketNotifier>
 #include <QTimer>
 #include <QWidget>
+#include <cstdlib>
 #include <memory>
 
 #include <X11/Xlib.h>
 #include <X11/extensions/XInput2.h>
+#include <xcb/xcb.h>
 
 namespace {
 constexpr int nativeFocusIn = FocusIn;
@@ -24,6 +26,43 @@ constexpr int nativeFocusOut = FocusOut;
 #undef KeyRelease
 
 namespace {
+bool pointerOnFcitxPopup(Display *display)
+{
+#if QT_CONFIG(xcb)
+	/* The candidate popup belongs to Fcitx and keeps focus on Pastes.
+	 * Check both its class and popup role, without relying on window titles. */
+	auto *x11 = qApp->nativeInterface<QNativeInterface::QX11Application>();
+	if (!x11) return false;
+	Window root = None, child = None;
+	int rootX, rootY, x, y;
+	unsigned int mask;
+	if (!XQueryPointer(display, DefaultRootWindow(display), &root, &child,
+			&rootX, &rootY, &x, &y, &mask) || !child || QWidget::find(child)) return false;
+
+	/* Checked XCB replies handle a popup that disappears on selection. */
+	auto *connection = x11->connection();
+	auto property = [connection, child](xcb_atom_t name, xcb_atom_t type) {
+		const auto request = xcb_get_property(connection, false, child, name, type, 0, 16);
+		return std::unique_ptr<xcb_get_property_reply_t, decltype(&std::free)>(
+			xcb_get_property_reply(connection, request, nullptr), &std::free);
+	};
+	auto names = property(XCB_ATOM_WM_CLASS, XCB_ATOM_STRING);
+	if (!names || names->format != 8 || names->bytes_after) return false;
+	/* Fcitx 5 omits the final NUL in the WM_CLASS pair. */
+	const QByteArrayView classes(static_cast<const char *>(xcb_get_property_value(names.get())),
+		names->value_len);
+	if (classes != QByteArrayLiteral("fcitx\0fcitx") && classes != QByteArrayLiteral("fcitx\0fcitx\0"))
+		return false;
+	auto type = property(XInternAtom(display, "_NET_WM_WINDOW_TYPE", False), XCB_ATOM_ATOM);
+	return type && type->format == 32 && type->value_len == 1 &&
+		*static_cast<const xcb_atom_t *>(xcb_get_property_value(type.get())) ==
+			XInternAtom(display, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
+#else
+	Q_UNUSED(display);
+	return false;
+#endif
+}
+
 class PanelObserver final : public QObject
 {
 public:
@@ -177,6 +216,9 @@ QT_WARNING_POP
 		QWidget *grabber = QWidget::mouseGrabber();
 		if (Platform::isOwnedWindow(m_panel, grabber) && grabber->windowType() != Qt::Popup &&
 			grabber->window()->windowType() != Qt::Popup) return;
+		/* A candidate can unmap as soon as it receives the press. Check
+		 * the native popup before looking for the widget underneath it. */
+		if (pointerOnFcitxPopup(m_display.get())) return;
 		QWidget *target = QApplication::widgetAt(QCursor::pos());
 		if (Platform::isOwnedWindow(m_panel, target)) return;
 		/* Raw button notification observes a click without grabbing or
