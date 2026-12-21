@@ -106,10 +106,10 @@ void selectCardMenu(PasteItem *card, const QString &label)
 	require(selected, "Native card menu action was not delivered");
 }
 
-void nativeFavoriteMenu(void)
+void nativeFavoriteMenu(QWidget &window)
 {
 	MemoryRepository repository; HistoryService history(repository);
-	QWidget window; window.resize(1200, 430);
+	window.resize(1200, 430);
 	HistoryView view(history, &window);
 	QVBoxLayout layout(&window); layout.addWidget(&view);
 	history.load(); repository.finishLoad({textEntry("native favorite menu fixture")});
@@ -136,6 +136,7 @@ void nativeFavoriteMenu(void)
 		"Native reorder menu lost fixed order or selected card");
 	selectCardMenu(card, QObject::tr("Move Left"));
 	require(list->row(card->widgetItem()) == 0, "Native reorder menu could not move back");
+	window.hide();
 }
 
 void repeatedMenuTracking(bool legacy)
@@ -220,11 +221,15 @@ int main(int argc, char **argv)
 		});
 		failures += runTest("native tray tracking with non-mouse events and action delivery",
 			[&] { repeatedMenuTracking(legacy); });
-		if (!legacy)
-			failures += runTest("native favorite menu add and remove", nativeFavoriteMenu);
-		if (!legacy)
+		if (!legacy) {
+			/* AppKit can still query the previous input client during the focus
+			 * handoff. Qt 6.3 needs its platform window to outlive that query. */
+			QWidget menuWindow;
+			failures += runTest("native favorite menu add and remove",
+				[&] { nativeFavoriteMenu(menuWindow); });
 			failures += runTest("native tray menu shows and hides history with matching titles",
 				nativeHistoryToggle);
+		}
 		failures += runTest("native windows and menus preserve the menu-bar activation policy", [] {
 			require(NSApp.activationPolicy == NSApplicationActivationPolicyAccessory,
 				"Showing a window or menu restored the Dock activation policy");
