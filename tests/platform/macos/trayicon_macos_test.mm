@@ -5,6 +5,7 @@
 #include "application/historyservice.h"
 #include "ui/window/mainwindow.h"
 #include "ui/history/historyview.h"
+#include "ui/history/searchbar.h"
 #include "ui/cards/pasteitem.h"
 #include <QContextMenuEvent>
 #include <QListWidget>
@@ -73,7 +74,24 @@ void nativeHistoryToggle(void)
 		require([native.itemArray.firstObject.title isEqualToString:showLabel.toNSString()],
 			"Native menu did not offer show history");
 		[native performActionForItemAtIndex:0];
-		waitUntil([&] { return window.isVisible(); });
+		auto *view = reinterpret_cast<NSView *>(window.winId());
+		waitUntil([&] {
+			return window.isVisible() && view.window.keyWindow &&
+				NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier ==
+					NSProcessInfo.processInfo.processIdentifier;
+		});
+		auto *search = window.findChild<LineEdit *>();
+		require(search && search->text().isEmpty(), "Reopened search retained previous input");
+		search->setFocus();
+		id<NSTextInputClient> client = (id<NSTextInputClient>)view.window.firstResponder;
+		require([client respondsToSelector:@selector(setMarkedText:selectedRange:replacementRange:)],
+			"Panel first responder is not an input method client");
+		[client setMarkedText:@"ni'hao" selectedRange:NSMakeRange(6, 0)
+			replacementRange:NSMakeRange(NSNotFound, 0)];
+		require(client.hasMarkedText && search->text().isEmpty(), "Native preedit filtered history");
+		[client insertText:@"你好" replacementRange:NSMakeRange(NSNotFound, 0)];
+		require(!client.hasMarkedText && search->hasFocus() && search->text() == QStringLiteral("你好"),
+			"Panel failed to commit Chinese through the native input client");
 		require(action->text() != showLabel &&
 			[native.itemArray.firstObject.title isEqualToString:action->text().toNSString()],
 			"Native menu did not update to hide history");
@@ -227,7 +245,7 @@ int main(int argc, char **argv)
 			QWidget menuWindow;
 			failures += runTest("native favorite menu add and remove",
 				[&] { nativeFavoriteMenu(menuWindow); });
-			failures += runTest("native tray menu shows and hides history with matching titles",
+			failures += runTest("native tray history toggle and Chinese search",
 				nativeHistoryToggle);
 		}
 		failures += runTest("native windows and menus preserve the menu-bar activation policy", [] {

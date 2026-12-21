@@ -61,17 +61,21 @@ public:
 	MacPanelObserver(QWidget *widget, const std::function<void(bool)> &dismiss)
 		: QObject(widget), m_widget(widget), m_dismiss(dismiss)
 	{
+		widget->installEventFilter(this);
 		NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
 		m_spaceObserver = [workspace addObserverForName:NSWorkspaceActiveSpaceDidChangeNotification
 			object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
 			/* The old Space is already gone; finish hiding before redisplay. */
+			this->forgetPreviousApplication();
 			this->dismiss(true);
 		}];
 		m_applicationObserver = [workspace addObserverForName:NSWorkspaceDidActivateApplicationNotification
 			object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *notification) {
 			NSRunningApplication *app = notification.userInfo[NSWorkspaceApplicationKey];
-			if (app.processIdentifier != NSProcessInfo.processInfo.processIdentifier)
+			if (app.processIdentifier != NSProcessInfo.processInfo.processIdentifier) {
+				this->forgetPreviousApplication();
 				this->dismiss(false);
+			}
 		}];
 		m_focusObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidResignKeyNotification
 			object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *notification) {
@@ -87,6 +91,7 @@ public:
 
 	~MacPanelObserver() override
 	{
+		forgetPreviousApplication();
 		NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
 		[workspace removeObserver:m_spaceObserver];
 		[workspace removeObserver:m_applicationObserver];
@@ -94,6 +99,42 @@ public:
 	}
 
 private:
+	bool eventFilter(QObject *, QEvent *event) override
+	{
+		if (event->type() == QEvent::Show) {
+			/* A nonactivating panel gets key events even when input methods
+			 * still belong to the previous application. Activate before the
+			 * first keystroke, once preparePanel has selected the Space. */
+			NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+			if (front && front.processIdentifier != NSProcessInfo.processInfo.processIdentifier) {
+				forgetPreviousApplication();
+				m_previous = [front retain];
+				[NSApp activateIgnoringOtherApps:YES];
+			}
+		} else if (event->type() == QEvent::Hide && m_previous) {
+			NSRunningApplication *previous = [m_previous autorelease];
+			m_previous = nil;
+			/* Do not counter a user switch or take focus from an owned dialog. */
+			if (!previous.terminated && !QApplication::activeModalWidget() &&
+			    NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier ==
+				    NSProcessInfo.processInfo.processIdentifier) {
+				if (@available(macOS 14.0, *)) {
+					[NSApp yieldActivationToApplication:previous];
+					[previous activateFromApplication:NSRunningApplication.currentApplication options:0];
+				} else {
+					[previous activateWithOptions:0];
+				}
+			}
+		}
+		return false;
+	}
+
+	void forgetPreviousApplication(void)
+	{
+		[m_previous release];
+		m_previous = nil;
+	}
+
 	void dismiss(bool immediate)
 	{
 		/* Let AppKit finish assigning focus before inspecting owned dialogs. */
@@ -113,6 +154,7 @@ private:
 
 	QWidget *m_widget;
 	std::function<void(bool)> m_dismiss;
+	NSRunningApplication *m_previous = nil;
 	id m_spaceObserver;
 	id m_applicationObserver;
 	id m_focusObserver;
@@ -228,8 +270,8 @@ static void prepareFloatingWindow(QWidget *widget)
 	NSWindow *window = nativeView(widget).window;
 	if (!window)
 		return;
-	/* A nonactivating NSPanel can take keyboard focus in another app's
-	 * full-screen Space without activating Pastes' desktop Space. */
+	/* Keep Space placement separate from application activation. The
+	 * history panel requests activation once it is ready to show. */
 	if ([window isKindOfClass:[NSPanel class]]) {
 		if (!(window.styleMask & NSWindowStyleMaskNonactivatingPanel))
 			window.styleMask |= NSWindowStyleMaskNonactivatingPanel;
@@ -277,7 +319,7 @@ void Platform::activatePanel(QWidget *widget)
 	NSWindow *window = view.window;
 	if (!window)
 		return;
-	/* Raising through Qt activates NSApp and can switch desktop Spaces. */
+	/* Raising through Qt can switch Spaces when returning from a preview. */
 	[window orderFrontRegardless];
 	[window makeKeyWindow];
 	[window makeFirstResponder:view];
