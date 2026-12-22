@@ -303,6 +303,57 @@ void emptySearchReveal(void)
 	require(reveal->state() == QAbstractAnimation::Stopped, "Hidden search kept animating");
 }
 
+void emptyClipboardReveal(void)
+{
+	MemoryRepository repository;
+	HistoryService history(repository);
+	QWidget window;
+	window.resize(900, 440);
+	HistoryView view(history, &window);
+	QVBoxLayout layout(&window);
+	layout.addWidget(&view);
+	auto *empty = view.findChild<QLabel *>("EmptyState");
+	auto *reveal = empty->findChild<QVariantAnimation *>();
+	auto *list = view.findChild<QListWidget *>();
+	history.load();
+	repository.finishLoad({});
+	require(reveal->state() == QAbstractAnimation::Stopped, "Hidden clipboard started its reveal");
+	window.show();
+	const bool animate = empty->style()->styleHint(QStyle::SH_Widget_Animation_Duration) > 0;
+	require(empty->isVisible() && empty->geometry() == list->viewport()->rect() &&
+		empty->text() == "Copy something to get started" &&
+		(reveal->state() == QAbstractAnimation::Running) == animate,
+		"First opening lost the clipboard prompt or ignored the motion preference");
+	const QRect art(0, 0, empty->width(), empty->height()/2);
+	if (animate) {
+		reveal->setCurrentTime(105);
+		const auto opening = empty->grab(art).toImage();
+		view.findChild<LineEdit *>()->setText("missing");
+		require(reveal->currentTime() == 105, "Filtering empty history restarted the reveal");
+		view.clearSearch();
+		reveal->setCurrentTime(reveal->duration());
+		require(empty->grab(art).toImage() != opening, "Clipboard artwork stayed static");
+	}
+	const auto board = empty->grab(art).toImage();
+	window.hide();
+	window.show();
+	require(reveal->state() == QAbstractAnimation::Stopped && empty->grab(art).toImage() == board,
+		"Reopening unchanged history replayed the reveal");
+	view.findChild<QPushButton *>("FavoritesTab")->click();
+	if (animate) reveal->setCurrentTime(reveal->duration());
+	require(empty->grab(art).toImage() != board, "Empty favorites retained the clipboard");
+	view.selectClipboardTab();
+	history.record(textEntry("first copy"));
+	require(empty->isHidden() && list->currentRow() == 0 &&
+		reveal->state() == QAbstractAnimation::Stopped, "First copy left the clipboard over the card");
+	require(history.remove(history.entries().first()->id), "Could not remove the last entry");
+	require(empty->isVisible() && (reveal->state() == QAbstractAnimation::Running) == animate,
+		"Deleting the last entry lost the empty clipboard");
+	view.findChild<QPushButton *>("UndoButton")->click();
+	require(empty->isHidden() && list->currentRow() == 0 &&
+		reveal->state() == QAbstractAnimation::Stopped, "Undo left the clipboard reveal running");
+}
+
 void emptyFavoritesReveal(void)
 {
 	MemoryRepository repository;
@@ -319,8 +370,6 @@ void emptyFavoritesReveal(void)
 	auto *empty = view.findChild<QLabel *>("EmptyState");
 	auto *reveal = empty->findChild<QVariantAnimation *>();
 	window.show();
-	require(empty->text() == "Copy something to get started" &&
-		reveal->state() == QAbstractAnimation::Stopped, "Empty history played the folder reveal");
 	favorites->click();
 	require(empty->isVisible() && empty->text().contains("Right-click"),
 		"Empty history hid the favorites prompt");
@@ -1933,6 +1982,7 @@ int main(int argc, char **argv)
 	failures += runTest("deferred thumbnails cancel on hide and repaint on completion", deferredThumbnails);
 	failures += runTest("mixed image copies retain pixels independently of file paths", mixedImageCopies);
 	failures += runTest("empty search animates once without stealing focus", emptySearchReveal);
+	failures += runTest("empty clipboard reveals once on first opening", emptyClipboardReveal);
 	failures += runTest("empty favorites open a starred folder", emptyFavoritesReveal);
 	failures += runTest("jade search matches in plain and formatted text", searchHighlights);
 	failures += runTest("bounded card excerpts retain complete search, copy and preview", longTextCards);

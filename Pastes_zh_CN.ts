@@ -294,17 +294,17 @@
         <translation>%2 条记录中找到 %1 条</translation>
     </message>
     <message>
-        <location filename="ui/history/historyemptystate.cpp" line="458"/>
+        <location filename="ui/history/historyemptystate.cpp" line="657"/>
         <source>Copy something to get started</source>
         <translation>复制一段文字或一张图片，从这里开始</translation>
     </message>
     <message>
-        <location filename="ui/history/historyemptystate.cpp" line="464"/>
+        <location filename="ui/history/historyemptystate.cpp" line="663"/>
         <source>No matching items</source>
         <translation>没有找到匹配的内容</translation>
     </message>
     <message>
-        <location filename="ui/history/historyemptystate.cpp" line="461"/>
+        <location filename="ui/history/historyemptystate.cpp" line="660"/>
         <source>Right-click an item in history to add it to Favorites</source>
         <translation>右键点击历史条目，选择“加入收藏”</translation>
     </message>

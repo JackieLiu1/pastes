@@ -13,11 +13,15 @@ public:
 	void setState(State state);
 
 protected:
+	void showEvent(QShowEvent *event) override;
 	void hideEvent(QHideEvent *event) override;
 	void paintEvent(QPaintEvent *event) override;
 
 private:
+	void reveal(void);
+
 	State m_state = Hidden;
+	bool m_revealPending = false;
 	QVariantAnimation m_reveal;
 };
 

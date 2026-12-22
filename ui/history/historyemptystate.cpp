@@ -39,17 +39,168 @@ void stroke(QPainter &p, const QColor &color, qreal width)
 	p.setBrush(Qt::NoBrush);
 }
 
-void ground(QPainter &p, const Colors &c, bool folder)
+void clipboardBack(QPainter &p, const Colors &c)
 {
-	QRadialGradient shade(.5, .5, .5);
-	shade.setCoordinateMode(QGradient::ObjectBoundingMode);
-	shade.setColorAt(0, translucent(c.shadow, folder ? .46 : .32));
-	shade.setColorAt(.55, translucent(c.shadow, folder ? .17 : .14));
-	shade.setColorAt(1, translucent(c.shadow, 0));
+	const QColor ridge(c.dark ? "#65BEA4" : "#256E5D");
+	const QColor deep(c.dark ? "#226E5E" : "#15735D");
+	QLinearGradient board(42, 15, 79, 104);
+	board.setColorAt(0, QColor(c.dark ? "#88E0C1" : "#95E9CC"));
+	board.setColorAt(.4, QColor(c.dark ? "#55BC9E" : "#52C3A0"));
+	board.setColorAt(1, deep);
+	p.setPen(QPen(ridge, 1.2));
+	p.setBrush(deep);
+	p.drawRoundedRect(QRectF(26.5, 17.5, 83, 89.5), 11, 11);
+	p.setPen(QPen(ridge, 1.3));
+	p.setBrush(board);
+	p.drawRoundedRect(QRectF(26.5, 15, 83, 89.5), 11, 11);
+	stroke(p, translucent(c.highlight, .72), 1.5);
+	p.drawRoundedRect(QRectF(28, 16.5, 80, 86.5), 9.5, 9.5);
+	QPainterPath shine(QPointF(31, 30));
+	shine.lineTo(31, 26);
+	shine.quadTo(31, 19.4, 38, 19.4);
+	shine.lineTo(52, 19.4);
+	stroke(p, translucent(c.pearl, .54), 1.5);
+	p.drawPath(shine);
+}
+
+void clipboardPaper(QPainter &p, const Colors &c)
+{
+	QLinearGradient page(50, 23, 66, 95);
+	page.setColorAt(0, c.pageTop);
+	page.setColorAt(.68, c.pageBottom);
+	page.setColorAt(1, QColor(c.dark ? "#2C443D" : "#E2EEE6"));
 	p.setPen(Qt::NoPen);
-	p.setBrush(shade);
-	p.drawEllipse(QPointF(78, 106), 66, 9);
-	p.drawEllipse(QPointF(folder ? 111 : 117, 109), 30, 5);
+	p.setBrush(translucent(c.shadow, .22));
+	p.drawRoundedRect(QRectF(34, 26, 68.5, 73.5), 6.5, 6.5);
+	p.setPen(QPen(QColor(c.dark ? "#65BEA4" : "#256E5D"), 1));
+	p.setBrush(c.edge);
+	p.drawRoundedRect(QRectF(34, 24.5, 68.5, 73.3), 6.5, 6.5);
+	p.setPen(QPen(c.rim, 1));
+	p.setBrush(page);
+	p.drawRoundedRect(QRectF(34, 22.7, 68.5, 72.7), 6.5, 6.5);
+	stroke(p, translucent(c.pearl, .63), 1.3);
+	p.drawRoundedRect(QRectF(35.2, 23.9, 66.1, 70.3), 5.4, 5.4);
+	stroke(p, c.jade, 5.1);
+	p.drawLine(QLineF(46.5, 39.5, 68.5, 39.5));
+	stroke(p, c.rule, 3.9);
+	p.drawLine(QLineF(46.5, 52, 88.5, 52));
+	p.drawLine(QLineF(46.5, 62.5, 83, 62.5));
+	p.drawLine(QLineF(46.5, 73, 66.5, 73));
+	stroke(p, translucent(c.rule, .52), 3.9);
+	p.drawLine(QLineF(46.5, 83.5, 57, 83.5));
+}
+
+void clipboardClip(QPainter &p, const Colors &c)
+{
+	const QColor silver(c.dark ? "#CEDCD9" : "#EDEFF1");
+	const QColor steel(c.dark ? "#7D9B94" : "#AFC2BD");
+	const QColor glint(c.dark ? "#EBFFF9" : "#FCFFFB");
+	const QColor edge(c.dark ? "#60837B" : "#667E77");
+	QLinearGradient metal(48, 5, 55, 28);
+	metal.setColorAt(0, silver);
+	metal.setColorAt(.38, steel);
+	metal.setColorAt(.52, silver);
+	metal.setColorAt(.83, glint);
+	metal.setColorAt(1, steel);
+	p.setPen(Qt::NoPen);
+	p.setBrush(translucent(c.shadow, .25));
+	p.drawRoundedRect(QRectF(47.5, 17.2, 41, 14.2), 5, 5);
+	QPainterPath clip(QPointF(52.5, 13));
+	clip.lineTo(58, 13);
+	clip.quadTo(60.5, 13, 61.2, 10.5);
+	clip.cubicTo(64, 3.8, 72, 3.8, 74.8, 10.5);
+	clip.quadTo(75.5, 13, 78, 13);
+	clip.lineTo(83.5, 13);
+	clip.quadTo(88.5, 13, 88.5, 18);
+	clip.lineTo(88.5, 24);
+	clip.quadTo(88.5, 28.5, 84, 28.5);
+	clip.lineTo(52, 28.5);
+	clip.quadTo(47.5, 28.5, 47.5, 24);
+	clip.lineTo(47.5, 18);
+	clip.quadTo(47.5, 13, 52.5, 13);
+	p.setPen(QPen(edge, 1.3));
+	p.setBrush(metal);
+	p.drawPath(clip);
+	QPainterPath shine(QPointF(49.2, 18.3));
+	shine.quadTo(49.2, 14.6, 53, 14.6);
+	shine.lineTo(58.5, 14.6);
+	shine.quadTo(61.7, 14.6, 62.8, 11);
+	shine.quadTo(64.2, 7.8, 68, 7.8);
+	stroke(p, translucent(c.pearl, .85), 1.55);
+	p.drawPath(shine);
+	p.setBrush(QColor(c.dark ? "#226E5E" : "#15735D"));
+	p.setPen(QPen(glint, 1.3));
+	p.drawEllipse(QPointF(68, 12.5), 3.2, 3.2);
+	stroke(p, translucent(edge, .55), 2.1);
+	p.drawLine(QLineF(53.8, 22.5, 82.2, 22.5));
+	stroke(p, glint, 1.4);
+	p.drawLine(QLineF(53.8, 23.9, 82.2, 23.9));
+}
+
+void clipboardPhoto(QPainter &p, const Colors &c)
+{
+	const QColor edge(c.dark ? "#538478" : "#71A496");
+	p.setPen(Qt::NoPen);
+	p.setBrush(translucent(c.shadow, .25));
+	p.drawRoundedRect(QRectF(75.5, 61.8, 62.5, 49.8), 7.5, 7.5);
+	p.setPen(QPen(edge, 1.1));
+	p.setBrush(QColor(c.dark ? "#80A69C" : "#C8DCD2"));
+	p.drawRoundedRect(QRectF(77.5, 59, 61, 50), 7.5, 7.5);
+	p.setBrush(QColor(c.dark ? "#DEEDE5" : "#FFFEF7"));
+	p.drawRoundedRect(QRectF(77.5, 57.2, 61, 50), 7.5, 7.5);
+	stroke(p, translucent(c.pearl, .75), 1.3);
+	p.drawRoundedRect(QRectF(78.8, 58.5, 58.4, 47.4), 6.2, 6.2);
+
+	QPainterPath print;
+	print.addRoundedRect(QRectF(82.5, 62.2, 51, 36.7), 4, 4);
+	QLinearGradient sky(113, 62, 109, 99);
+	sky.setColorAt(0, QColor(c.dark ? "#4E9ABA" : "#85CDE6"));
+	sky.setColorAt(1, QColor(c.dark ? "#BBEBDE" : "#EFFAF6"));
+	p.fillPath(print, sky);
+	QLinearGradient sun(115, 68, 123, 78);
+	sun.setColorAt(0, QColor(c.dark ? "#FFF3A1" : "#FFE995"));
+	sun.setColorAt(1, QColor(c.dark ? "#F9B53F" : "#FFB442"));
+	p.setBrush(sun);
+	p.setPen(QPen(QColor(c.dark ? "#FFF3BC" : "#FFFAD9"), 1.15));
+	p.drawEllipse(QPointF(119.5, 73), 6.6, 6.6);
+
+	p.save();
+	p.setClipPath(print, Qt::IntersectClip);
+	QPainterPath mountain(QPointF(82, 88));
+	mountain.lineTo(94.5, 74);
+	mountain.quadTo(97.5, 70.7, 100.6, 74);
+	mountain.lineTo(118, 92.5);
+	mountain.lineTo(118, 100);
+	mountain.lineTo(82, 100);
+	p.fillPath(mountain, QColor(c.dark ? "#569E91" : "#65A99E"));
+	QPainterPath snow(QPointF(90.5, 78.5));
+	snow.lineTo(94.5, 74);
+	snow.quadTo(97.5, 70.7, 100.6, 74);
+	snow.lineTo(105.6, 79.4);
+	snow.lineTo(100.2, 78.1);
+	snow.lineTo(97.4, 80.2);
+	snow.lineTo(94, 77.7);
+	p.fillPath(snow, QColor(c.dark ? "#D2F7EE" : "#F2FFFB"));
+	QPainterPath meadow(QPointF(82, 88.3));
+	meadow.cubicTo(90.5, 82.3, 95.7, 83.5, 102, 87);
+	meadow.lineTo(124, 100);
+	meadow.lineTo(82, 100);
+	p.fillPath(meadow, QColor(c.dark ? "#A2D37E" : "#A2D777"));
+	QLinearGradient hills(101, 83, 106, 99);
+	hills.setColorAt(0, QColor(c.dark ? "#55BC9E" : "#52C3A0"));
+	hills.setColorAt(1, QColor(c.dark ? "#17604F" : "#167662"));
+	QPainterPath hill(QPointF(89, 100));
+	hill.cubicTo(105, 93.4, 110.8, 85.6, 121, 83.4);
+	hill.quadTo(128, 81.8, 134, 85);
+	hill.lineTo(134, 100);
+	p.fillPath(hill, hills);
+	QPainterPath crest(QPointF(101.5, 95.3));
+	crest.quadTo(117.5, 83, 126, 84.7);
+	stroke(p, translucent(c.highlight, .72), 1.3);
+	p.drawPath(crest);
+	p.restore();
+	stroke(p, translucent(edge, .55), .95);
+	p.drawPath(print);
 }
 
 void backSheet(QPainter &p, const Colors &c)
@@ -347,6 +498,35 @@ qreal progress(int ms, int delay, int duration)
 	return ease.valueForProgress(qBound(0.0, qreal(ms-delay)/duration, 1.0));
 }
 
+struct GroundShadow {
+	int duration;
+	qreal startScale;
+	qreal opacity;
+	qreal falloff;
+	QRectF base;
+	QRectF detail;
+};
+
+void drawShadow(QPainter &p, const Colors &c, int ms, const GroundShadow &shape)
+{
+	const qreal t = progress(ms, 0, shape.duration);
+	QRadialGradient shade(.5, .5, .5);
+	shade.setCoordinateMode(QGradient::ObjectBoundingMode);
+	shade.setColorAt(0, translucent(c.shadow, shape.opacity));
+	shade.setColorAt(.55, translucent(c.shadow, shape.falloff));
+	shade.setColorAt(1, translucent(c.shadow, 0));
+	p.save();
+	p.setOpacity(t);
+	p.translate(80, 0);
+	p.scale(shape.startScale + (1-shape.startScale)*t, 1);
+	p.translate(-80, 0);
+	p.setPen(Qt::NoPen);
+	p.setBrush(shade);
+	p.drawEllipse(shape.base);
+	p.drawEllipse(shape.detail);
+	p.restore();
+}
+
 void openFolder(QPainter &p, int ms, const Colors &colors)
 {
 	/* The cover opens about its bottom edge before the star lands. */
@@ -385,17 +565,25 @@ void openFolder(QPainter &p, int ms, const Colors &colors)
 	p.restore();
 }
 
-void drawIllustration(QPainter &p, int ms, const Colors &colors, bool folder)
+void closeClip(QPainter &p, int ms, const Colors &colors)
 {
+	const qreal t = progress(ms, 80, 215);
+	if (t <= 0) return;
+	const qreal enter = qMin(t/.76, 1.0);
+	const qreal peak = t < .76 ? enter : (1-t)/.24;
 	p.save();
-	const qreal shade = progress(ms, 0, folder ? 275 : 285);
-	p.setOpacity(shade);
-	p.translate(80, 0);
-	p.scale(1 - (folder ? .43 : .4)*(1-shade), 1);
-	p.translate(-80, 0);
-	ground(p, colors, folder);
+	p.setOpacity(enter);
+	p.translate(0, 10 - 7*(1-enter) + peak);
+	p.scale(1, 1 - .26*(1-enter) + .08*peak);
+	p.translate(68, 61-10);
+	p.rotate(-6);
+	p.translate(-68, -61);
+	clipboardClip(p, colors);
 	p.restore();
+}
 
+void drawIllustration(QPainter &p, int ms, const Colors &colors, HistoryEmptyState::State state)
+{
 	/* Move from the initial pose past the resting pose, then settle. */
 	struct Pose {
 		QPointF offset;
@@ -418,12 +606,22 @@ void drawIllustration(QPainter &p, int ms, const Colors &colors, bool folder)
 		draw(p, colors);
 		p.restore();
 	};
-	if (folder) {
+	if (state == HistoryEmptyState::EmptyHistory) {
+		drawShadow(p, colors, ms, {280, .55, .38, .14, {13, 99, 134, 19}, {84, 105.5, 58, 11}});
+		layer(clipboardBack, 0, 295, {68, 61}, -6, {{0, 12}, 6, .94}, {{0, -1}, -.8});
+		layer(clipboardPaper, 35, 270, {68, 61}, -6, {{2, 20}, 4, .96}, {{0, -2}, -.5});
+		closeClip(p, ms, colors);
+		layer(clipboardPhoto, 145, 355, {108, 84}, 10, {{23, 9}, 14, .82}, {{-1.5, -1}, -1.8, 1.02});
+		return;
+	}
+	if (state == HistoryEmptyState::EmptyFavorites) {
+		drawShadow(p, colors, ms, {275, .57, .46, .17, {12, 97, 132, 18}, {81, 104, 60, 10}});
 		layer(folderBack, 0, 300, {74, 65}, -3, {{0, 12}, -5, .94}, {{0, -1}, .6});
 		layer(folderSheets, 38, 290, {76, 62}, 0, {{0, 23}, 9, .9}, {{0, -2}, -1.1});
 		openFolder(p, ms, colors);
 		return;
 	}
+	drawShadow(p, colors, ms, {285, .6, .32, .14, {12, 97, 132, 18}, {87, 104, 60, 10}});
 	layer(backSheet, 0, 305, {62, 58}, -13, {{9, 11}, 13, .96}, {{-1, -1}, -1.5});
 	layer(middleSheet, 40, 305, {77, 56}, 10, {{-6, 10}, -13, .97}, {{1, -1}, 1});
 	layer(frontSheet, 65, 295, {69, 62}, -3, {{0, 13}, 3, .97}, {{0, -1}, -.4});
@@ -450,6 +648,7 @@ void HistoryEmptyState::setState(State state)
 	if (state == m_state) return;
 	m_state = state;
 	m_reveal.stop();
+	m_revealPending = state != Hidden;
 	switch (state) {
 	case Hidden:
 		hide();
@@ -464,10 +663,22 @@ void HistoryEmptyState::setState(State state)
 		setText(QObject::tr("No matching items"));
 		break;
 	}
-	show();
-	if ((state == NoMatches || state == EmptyFavorites) && isVisible() &&
-		style()->styleHint(QStyle::SH_Widget_Animation_Duration) > 0)
+	if (isVisible()) reveal();
+	else show();
+}
+
+void HistoryEmptyState::reveal(void)
+{
+	m_revealPending = false;
+	if (style()->styleHint(QStyle::SH_Widget_Animation_Duration) > 0)
 		m_reveal.start();
+}
+
+void HistoryEmptyState::showEvent(QShowEvent *event)
+{
+	QLabel::showEvent(event);
+	/* Loading can finish before the panel opens. Reveal each state only once. */
+	if (m_revealPending) reveal();
 }
 
 void HistoryEmptyState::hideEvent(QHideEvent *event)
@@ -481,7 +692,7 @@ void HistoryEmptyState::paintEvent(QPaintEvent *event)
 	const int line = qMax(21, fontMetrics().height());
 	const int gap = 10;
 	const qreal scale = qMin(qMin(142, width())/artWidth, (height()-line-gap)/artHeight);
-	if ((m_state != NoMatches && m_state != EmptyFavorites) || scale*artHeight < 36)
+	if (m_state == Hidden || scale*artHeight < 36)
 		return QLabel::paintEvent(event);
 
 	const int ms = m_reveal.state() == QAbstractAnimation::Running ? m_reveal.currentTime() : revealMs;
@@ -492,7 +703,7 @@ void HistoryEmptyState::paintEvent(QPaintEvent *event)
 	painter.setRenderHint(QPainter::Antialiasing);
 	painter.translate((width()-scale*artWidth)/2, top);
 	painter.scale(scale, scale);
-	drawIllustration(painter, ms, Colors{dark}, m_state == EmptyFavorites);
+	drawIllustration(painter, ms, Colors{dark}, m_state);
 	painter.restore();
 
 	const qreal caption = progress(ms, 160, 305);
