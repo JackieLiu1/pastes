@@ -298,13 +298,65 @@ void emptySearchReveal(void)
 	search->clear();
 	require(empty->isHidden() && reveal->state() == QAbstractAnimation::Stopped,
 		"Clearing search left the reveal running");
-	view.findChild<QPushButton *>("FavoritesTab")->click();
-	require(empty->isVisible() && empty->text().contains("Right-click") &&
-		reveal->state() == QAbstractAnimation::Stopped, "Empty favorites played the search reveal");
 	search->setText("发布会");
-	require(empty->text() == "No matching items", "Missing empty search in favorites");
 	window.hide();
 	require(reveal->state() == QAbstractAnimation::Stopped, "Hidden search kept animating");
+}
+
+void emptyFavoritesReveal(void)
+{
+	MemoryRepository repository;
+	HistoryService history(repository);
+	QWidget window;
+	window.resize(900, 440);
+	HistoryView view(history, &window);
+	QVBoxLayout layout(&window);
+	layout.addWidget(&view);
+	history.load();
+	repository.finishLoad({});
+	auto *search = view.findChild<LineEdit *>();
+	auto *favorites = view.findChild<QPushButton *>("FavoritesTab");
+	auto *empty = view.findChild<QLabel *>("EmptyState");
+	auto *reveal = empty->findChild<QVariantAnimation *>();
+	window.show();
+	require(empty->text() == "Copy something to get started" &&
+		reveal->state() == QAbstractAnimation::Stopped, "Empty history played the folder reveal");
+	favorites->click();
+	require(empty->isVisible() && empty->text().contains("Right-click"),
+		"Empty history hid the favorites prompt");
+	search->setText("missing");
+	require(empty->text() == "No matching items", "Searching an empty collection kept the folder");
+	search->clear();
+	const bool animate = empty->style()->styleHint(QStyle::SH_Widget_Animation_Duration) > 0;
+	if (animate) {
+		require(reveal->state() == QAbstractAnimation::Running, "Folder reveal did not start");
+		reveal->setCurrentTime(120);
+	}
+	history.record(textEntry("ordinary"));
+	require(empty->isVisible() && (!animate || reveal->currentTime() == 120),
+		"Ordinary capture interrupted the folder reveal");
+	const QRect art(0, 0, empty->width(), empty->height()/2);
+	const auto opening = empty->grab(art).toImage();
+	if (animate) reveal->setCurrentTime(reveal->duration());
+	const auto folder = empty->grab(art).toImage();
+	require(!animate || opening != folder, "Folder reveal stayed static");
+	search->setText("missing");
+	if (animate) reveal->setCurrentTime(reveal->duration());
+	require(empty->text() == "No matching items" && empty->grab(art).toImage() != folder,
+		"Searching favorites retained the folder");
+	search->clear();
+	require(empty->text().contains("Right-click"), "Clearing search lost the favorites prompt");
+	const auto saved = history.entries().first();
+	history.setFavorite(saved->id, true);
+	require(empty->isHidden() && reveal->state() == QAbstractAnimation::Stopped,
+		"Adding a favorite left the folder over the card");
+	history.setFavorite(saved->id, false);
+	require(empty->isVisible() && empty->text().contains("Right-click") &&
+		(reveal->state() == QAbstractAnimation::Running) == animate,
+		"Removing the last favorite ignored the motion preference");
+	view.selectClipboardTab();
+	require(empty->isHidden() && reveal->state() == QAbstractAnimation::Stopped,
+		"Leaving favorites kept the folder reveal running");
 }
 
 void searchHighlights(void)
@@ -1881,6 +1933,7 @@ int main(int argc, char **argv)
 	failures += runTest("deferred thumbnails cancel on hide and repaint on completion", deferredThumbnails);
 	failures += runTest("mixed image copies retain pixels independently of file paths", mixedImageCopies);
 	failures += runTest("empty search animates once without stealing focus", emptySearchReveal);
+	failures += runTest("empty favorites open a starred folder", emptyFavoritesReveal);
 	failures += runTest("jade search matches in plain and formatted text", searchHighlights);
 	failures += runTest("bounded card excerpts retain complete search, copy and preview", longTextCards);
 	failures += runTest("source icons keep uniform visible bounds on HiDPI screens", sourceIconPresentation);

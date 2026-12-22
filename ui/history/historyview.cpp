@@ -299,7 +299,7 @@ void HistoryView::updateSummary(void)
 	}
 	m_empty->setGeometry(m_list->viewport()->rect());
 	if (number) m_empty->setState(HistoryEmptyState::Hidden);
-	else if (!m_list->count()) m_empty->setState(HistoryEmptyState::EmptyHistory);
+	else if (!m_favoritesOnly && !m_list->count()) m_empty->setState(HistoryEmptyState::EmptyHistory);
 	else if (m_favoritesOnly && m_search->findChild<LineEdit *>()->text().isEmpty())
 		m_empty->setState(HistoryEmptyState::EmptyFavorites);
 	else m_empty->setState(HistoryEmptyState::NoMatches);
