@@ -23,6 +23,7 @@ add_library(pastes_ui STATIC
     dialogs/settingsdialog.cpp dialogs/settingsdialog.h
     dialogs/settingstabs.cpp dialogs/settingstabs.h
     dialogs/settingsswitch.cpp dialogs/settingsswitch.h
+    dialogs/shortcutrow.cpp dialogs/shortcutrow.h
     dialogs/themepicker.cpp dialogs/themepicker.h
     dialogs/syncsettingspage.cpp dialogs/syncsettingspage.h
 

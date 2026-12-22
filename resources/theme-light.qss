@@ -112,7 +112,7 @@ QMenu::separator { height: 1px; background: #E5E8DF; margin: 5px 8px; }
 #SettingsSectionTitle { font-size: 12px; font-weight: 600; color: #293A35; }
 #SettingsRowTitle { font-size: 13px; font-weight: 600; color: #293A35; }
 #SettingsDivider { background: #E5E8DF; border: 0; }
-#SettingsKey { background: transparent; border: 0; padding: 4px 8px; color: #43514B; font-size: 11px; }
+#SettingsKeySeparator { color: #475A50; font-size: 11px; }
 #SettingsStatus { font-size: 11px; color: #293A35; }
 #SettingsStatus[error="true"] { color: #51291F; }
 #RecordingStatus { font-size: 11px; color: #AD4C35; }

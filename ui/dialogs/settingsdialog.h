@@ -7,6 +7,7 @@
 class QLabel;
 class QVariant;
 class SettingsSwitch;
+class ShortcutRow;
 class SyncService;
 
 class SettingsDialog : public AppDialog
@@ -30,7 +31,7 @@ private:
 	void updateStartupState(void);
 	StartupIntegration m_startup;
 	QLabel *m_status;
-	QLabel *m_shortcut;
+	ShortcutRow *m_shortcut;
 	SettingsSwitch *m_startup_switch = nullptr;
 	QLabel *m_startup_detail = nullptr;
 	QString m_startup_status;

@@ -2,6 +2,7 @@
 #include "ui/dialogs/settingsdialog.h"
 #include "ui/dialogs/settingsswitch.h"
 #include "ui/dialogs/settingstabs.h"
+#include "ui/dialogs/shortcutrow.h"
 #include "ui/dialogs/themepicker.h"
 #include "ui/common/roundedwidgets.h"
 
@@ -10,6 +11,7 @@
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QKeySequence>
 #include <QLabel>
 #include <QScreen>
 #include <QScrollArea>
@@ -127,17 +129,21 @@ SettingsDialog::SettingsDialog(const QString &shortcut, QWidget *parent, SyncSer
 	groups->addStretch();
 	auto *keyGroups = page(QObject::tr("Shortcuts"));
 	auto *keys = section(keyGroups, QObject::tr("Keyboard controls"), keyGroups->parentWidget());
+	keys->setContentsMargins(16, 6, 16, 6);
+	keys->setSpacing(0);
 	auto shortcutRow = [&](const QString &label, const QString &key) {
-		auto *row = new QHBoxLayout;
-		auto *caption = new QLabel(label, keyGroups->parentWidget()); caption->setObjectName("AppDialogValue");
-		auto *value = new RoundedLabel(key, RoundedRole::Number, keyGroups->parentWidget()); value->setObjectName("SettingsKey");
-		row->addWidget(caption); row->addStretch(); row->addWidget(value);
-		keys->addLayout(row); return value;
+		if (keys->count()) divider(keys);
+		auto *row = new ShortcutRow(label, key, keys->parentWidget());
+		keys->addWidget(row);
+		return row;
 	};
 	m_shortcut = shortcutRow(QObject::tr("Open history"), shortcut);
-	shortcutRow(QObject::tr("Paste selected item"), QObject::tr("Enter / Double-click"));
+	shortcutRow(QObject::tr("Paste selected item"), QObject::tr("Enter"))->addDoubleClick();
 	shortcutRow(QObject::tr("Preview selected item"), QStringLiteral("Space"));
-	shortcutRow(QObject::tr("Search history"), QStringLiteral("Ctrl+F"));
+	/* Qt's portable Ctrl modifier can represent the Command key. */
+	const QKeySequence search(QStringLiteral("Ctrl+F"));
+	const bool command = search.toString(QKeySequence::NativeText).startsWith(QChar(0x2318));
+	shortcutRow(QObject::tr("Search history"), command ? QStringLiteral("Cmd+F") : search.toString());
 	keyGroups->addStretch();
 	if (sync) {
 		auto *syncGroups = page(QObject::tr("Sync"));
@@ -192,7 +198,7 @@ void SettingsDialog::updateStartupState(void)
 
 void SettingsDialog::setPrimaryShortcut(const QString &shortcut)
 {
-	m_shortcut->setText(shortcut);
+	m_shortcut->setShortcut(shortcut);
 }
 
 bool SettingsDialog::savePreference(const QString &key, const QVariant &value)

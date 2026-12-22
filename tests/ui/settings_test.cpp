@@ -1,6 +1,7 @@
 #include "tests/support/testsupport.h"
 #include "ui/dialogs/settingsdialog.h"
 #include "ui/dialogs/settingsswitch.h"
+#include "ui/dialogs/shortcutrow.h"
 #include "ui/dialogs/themepicker.h"
 #include "ui/dialogs/syncsettingspage.h"
 #include "application/syncservice.h"
@@ -9,6 +10,8 @@
 #include <QFile>
 #include <QDir>
 #include <QKeyEvent>
+#include <QKeySequence>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -20,6 +23,80 @@
 #include <QTranslator>
 
 namespace {
+
+void shortcutKeycaps(void)
+{
+	SettingsDialog dialog("Shift+Cmd+V");
+	auto *tabs = dialog.findChild<QTabWidget *>("SettingsTabs");
+	tabs->setCurrentIndex(1);
+	tabs->setFixedHeight(240);
+	dialog.show();
+	const auto rows = tabs->currentWidget()->findChildren<ShortcutRow *>();
+	require(rows.size() == 4, "Missing shortcut rows");
+	auto keys = [](ShortcutRow *row) {
+		QStringList result;
+		for (auto *cap : row->findChildren<QLabel *>("SettingsKey"))
+			result.append(cap->text());
+		return result;
+	};
+	auto *open = rows.first();
+	require(keys(open) == QStringList{"Shift", "Cmd", "V"} &&
+		open->findChildren<QLabel *>("SettingsKeySeparator").size() == 2,
+		"Primary shortcut was not split into individual keys");
+	auto *mouse = rows[1]->findChild<QLabel *>("SettingsMouse");
+	require(keys(rows[1]) == QStringList{QObject::tr("Enter")} &&
+		mouse && mouse->text() == QObject::tr("Double-click"),
+		"Double-click must remain separate from the Enter key");
+	require(keys(rows[2]) == QStringList{"Space"}, "Preview keycap missing");
+	const QString native = QKeySequence("Ctrl+F").toString(QKeySequence::NativeText);
+	const QString modifier = native == QStringLiteral("\u2318F") ? "Cmd" : "Ctrl";
+	require(keys(rows[3]) == QStringList{modifier, "F"},
+		"Search keycaps do not match the native shortcut");
+	require(rows.last()->visibleRegion().contains(rows.last()->rect().center()),
+		"Last shortcut is outside the short settings page");
+
+	auto *hover = open->findChild<QVariantAnimation *>();
+	require(hover && hover->duration() == 145, "Missing shared shortcut hover");
+	auto checkKeys = [&](const QColor &fill) {
+		for (auto *cap : open->findChildren<QLabel *>("SettingsKey")) {
+			require(cap->height() == 26 && cap->width() >= 27, "Shortcut keycap is clipped");
+			const QImage image = cap->grab().toImage().convertToFormat(QImage::Format_RGB32);
+			const qreal scale = image.devicePixelRatio();
+			/* Sample the clear strips above and to the left of the icon and text. */
+			for (int y = 3; y < 21; ++y) {
+				const auto *line = reinterpret_cast<const QRgb *>(image.constScanLine(qFloor(y*scale)));
+				const int end = y == 3 ? cap->width()-7 : 6;
+				for (int x = y == 3 ? 7 : 4; x < end; ++x)
+					require(line[qFloor(x*scale)] == fill.rgb(), "Keycap fill is not flat or out of sync");
+			}
+		}
+	};
+	for (bool dark : {false, true}) {
+		qApp->setProperty("pastesDark", dark);
+		QEvent leave(QEvent::Leave);
+		QCoreApplication::sendEvent(open, &leave);
+		hover->setCurrentTime(0);
+		checkKeys(QColor(dark ? "#203D34" : "#E5F5EC"));
+		const QPoint point(10, 10);
+		QEnterEvent enter(point, open->mapTo(&dialog, point), open->mapToGlobal(point));
+		QCoreApplication::sendEvent(open, &enter);
+		require(hover->direction() == QAbstractAnimation::Forward, "Row hover did not reach its keys");
+		hover->setCurrentTime(hover->duration());
+		checkKeys(QColor(dark ? "#245244" : "#CFF0DF"));
+	}
+	qApp->setProperty("pastesDark", false);
+	tabs->setCurrentIndex(0);
+	require(hover->state() == QAbstractAnimation::Stopped && hover->currentTime() == 0,
+		"Hidden shortcut retained its hover");
+	dialog.setPrimaryShortcut("Win+V");
+	require(keys(open) == QStringList{"Win", "V"}, "Windows or Linux shortcut retained stale modifiers");
+	dialog.setPrimaryShortcut("Ctrl+Shift+V");
+	require(keys(open) == QStringList{"Ctrl", "Shift", "V"}, "Fallback shortcut did not update");
+	dialog.setPrimaryShortcut(QObject::tr("Tray icon"));
+	require(keys(open).isEmpty() && open->findChildren<QLabel *>("SettingsKeySeparator").isEmpty() &&
+		open->findChildren<QLabel *>().last()->text() == QObject::tr("Tray icon"),
+		"Tray fallback appeared as a keyboard shortcut");
+}
 
 void themeSelection(void)
 {
@@ -300,6 +377,7 @@ int main(int argc, char **argv)
 	failures += runTest("flat switches follow the pointer and restore system state", switchAppearance);
 	failures += runTest("theme picker selection, flat fills and slide reversal", themeSelection);
 	failures += runTest("settings tab navigation and flat sliding underline", tabNavigation);
+	failures += runTest("shortcut keycaps, row hover and fallback updates", shortcutKeycaps);
 	failures += runTest("settings tabs and sync controls", [&] {
 		FakeSync sync;
 		SettingsDialog dialog("Shift+Cmd+V", nullptr, &sync);
