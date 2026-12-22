@@ -1,5 +1,6 @@
 #include "platform/windowintegration.h"
 #include "ui/dialogs/settingsdialog.h"
+#include "ui/dialogs/settingsswitch.h"
 #include "ui/common/roundedwidgets.h"
 
 #include <QAbstractButton>
@@ -9,66 +10,16 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPainter>
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
-#include <QSignalBlocker>
 #include <QStyle>
 #include <QTabWidget>
 #include <QTabBar>
 #include "ui/dialogs/syncsettingspage.h"
 #include <QTimer>
-#include <QVariantAnimation>
 #include <QVBoxLayout>
-
-class SettingsSwitch : public QAbstractButton
-{
-public:
-	SettingsSwitch(const QString &label, bool checked, QWidget *parent) : QAbstractButton(parent)
-	{
-		setCheckable(true); setChecked(checked);
-		setFixedSize(46, 28); setFocusPolicy(Qt::StrongFocus);
-		setAccessibleName(label); setToolTip(label);
-		m_position = checked ? 1 : 0;
-		m_animation.setDuration(140);
-		m_animation.setEasingCurve(QEasingCurve::OutCubic);
-		QObject::connect(&m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
-			m_position = value.toReal(); update();
-		});
-		QObject::connect(this, &QAbstractButton::toggled, this, [this](bool value) {
-			m_animation.stop(); m_animation.setStartValue(m_position);
-			m_animation.setEndValue(value ? 1.0 : 0.0); m_animation.start();
-		});
-	}
-	void restoreChecked(bool checked)
-	{
-		QSignalBlocker blocker(this);
-		setChecked(checked); m_animation.stop(); m_position = checked ? 1 : 0; update();
-	}
-
-protected:
-	void paintEvent(QPaintEvent *) override
-	{
-		const bool dark = qApp->property("pastesDark").toBool();
-		const QColor off(dark ? "#454545" : "#CAD3C7");
-		const QColor on(dark ? "#76C5AA" : "#237B68");
-		QColor fill = QColor::fromRgbF(off.redF()+(on.redF()-off.redF())*m_position,
-			off.greenF()+(on.greenF()-off.greenF())*m_position,
-			off.blueF()+(on.blueF()-off.blueF())*m_position);
-		QPainter painter(this); painter.setRenderHint(QPainter::Antialiasing);
-		if (!isEnabled()) painter.setOpacity(0.4);
-		painter.setPen(hasFocus() ? QPen(on, 1) : QPen(Qt::NoPen));
-		painter.setBrush(fill); painter.drawRoundedRect(QRectF(2, 3, 42, 22), 11, 11);
-		painter.setPen(Qt::NoPen); painter.setBrush(QColor("#FFFFFF"));
-		painter.drawEllipse(QRectF(5+20*m_position, 6, 16, 16));
-	}
-
-private:
-	QVariantAnimation m_animation;
-	qreal m_position = 0;
-};
 
 static QVBoxLayout *section(QVBoxLayout *parent, const QString &title, QWidget *owner)
 {
