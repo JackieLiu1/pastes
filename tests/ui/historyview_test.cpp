@@ -11,6 +11,7 @@
 #include "ui/common/filepreview.h"
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QEnterEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFocusEvent>
@@ -129,6 +130,55 @@ void virtualHistoryCards(void)
 	history.discard(entries[310]->id);
 	list->scrollToItem(list->item(399));
 	require(card(399) && card(399)->entry() == copied, "Removing an unmounted row broke selection");
+}
+
+void undoButtonHover(void)
+{
+	MemoryRepository repository;
+	HistoryService history(repository);
+	QWidget window;
+	window.setAttribute(Qt::WA_DontShowOnScreen);
+	window.resize(900, 440);
+	QFile theme(":/resources/theme-light.qss");
+	require(theme.open(QFile::ReadOnly), "Missing light theme");
+	window.setStyleSheet(QString::fromUtf8(theme.readAll()));
+	HistoryView view(history, &window);
+	QVBoxLayout layout(&window);
+	layout.addWidget(&view);
+	auto entry = textEntry("restore me");
+	history.load();
+	repository.finishLoad({entry});
+	window.show();
+	auto *button = view.findChild<QPushButton *>("UndoButton");
+	require(button && button->isHidden() && history.remove(entry->id), "Could not reveal Undo");
+	layout.activate();
+	require(button->isVisible() && button->height() == 24 && button->icon().isNull() &&
+		button->text() == "Undo" && button->focusPolicy() == Qt::NoFocus,
+		"Undo lost its compact text-only layout");
+	auto *hover = button->findChild<QVariantAnimation *>();
+	require(hover && hover->duration() == 170, "Undo hover transition missing");
+	const QRect geometry = button->geometry();
+	const auto idle = button->grab().toImage();
+	const auto center = button->rect().center();
+	QEnterEvent enter(center, button->mapTo(&window, center), button->mapToGlobal(center));
+	QCoreApplication::sendEvent(button, &enter);
+	if (button->style()->styleHint(QStyle::SH_Widget_Animation_Duration) > 0) {
+		require(hover->state() == QAbstractAnimation::Running, "Undo hover did not start");
+		hover->setCurrentTime(75);
+		const auto midway = button->grab().toImage();
+		QEvent leave(QEvent::Leave);
+		QCoreApplication::sendEvent(button, &leave);
+		require(hover->direction() == QAbstractAnimation::Backward && hover->currentTime() == 75 &&
+			button->grab().toImage() == midway, "Leaving Undo jumped during the fade");
+		QCoreApplication::sendEvent(button, &enter);
+		hover->setCurrentTime(hover->duration());
+		require(idle != midway && button->grab().toImage() != midway, "Undo did not fade in");
+	}
+	require(button->geometry() == geometry && button->grab().toImage() != idle,
+		"Undo hover moved the button or lacked feedback");
+	button->click();
+	require(button->isHidden() && hover->currentTime() == 0 && !history.canUndo() &&
+		history.entries().size() == 1, "Undo retained hover or failed to restore the entry");
 }
 
 void historyTabSelection(void)
@@ -1962,6 +2012,7 @@ int main(int argc, char **argv)
 	failures += runTest("large histories mount only visible cards and navigation targets", virtualHistoryCards);
 	failures += runTest("pointer direction, cancellation and immediate undo", pointerCommands);
 	failures += runTest("favorite stars, filters, selection and quick paste", favoritesFilter);
+	failures += runTest("text-only undo hover reverses without moving the footer", undoButtonHover);
 	failures += runTest("history tabs follow selection across reversal and hiding", historyTabSelection);
 	failures += runTest("synced items preserve selection and search", syncedSelection);
 	failures += runTest("sync replacement preserves selected content and input focus", syncedReplacementSelection);

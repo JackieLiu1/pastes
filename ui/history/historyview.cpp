@@ -1,4 +1,5 @@
 #include "ui/history/historyview.h"
+#include "ui/history/controlmotion.h"
 #include "ui/history/historyemptystate.h"
 #include "ui/history/historytabs.h"
 #include "ui/history/panelmenubutton.h"
@@ -17,6 +18,8 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QLoggingCategory>
+#include <QPainter>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QScopedValueRollback>
 #include <QSettings>
@@ -86,6 +89,69 @@ protected:
 		 * interrupting IME composition when search changes selection. */
 		return false;
 	}
+};
+
+class UndoButton final : public QPushButton
+{
+public:
+	explicit UndoButton(QWidget *parent) : QPushButton(parent), m_hover(this)
+	{
+		setObjectName("UndoButton");
+		setText(QObject::tr("Undo"));
+		setToolTip(QObject::tr("Undo deletion (Ctrl+Z)"));
+		setFocusPolicy(Qt::NoFocus);
+		setAttribute(Qt::WA_Hover);
+		/* Align the painted button with labels, without native layout insets. */
+		setAttribute(Qt::WA_LayoutUsesWidgetRect);
+		setFixedHeight(24);
+		m_hover.setDuration(170);
+		QEasingCurve ease(QEasingCurve::BezierSpline);
+		ease.addCubicBezierSegment({.25, .1}, {.25, 1}, {1, 1});
+		m_hover.setEasingCurve(ease);
+		m_hover.setStartValue(0.0);
+		m_hover.setEndValue(1.0);
+		connect(&m_hover, &QVariantAnimation::valueChanged, this, [this] { update(); });
+	}
+
+protected:
+	void enterEvent(QEnterEvent *event) override
+	{
+		ControlMotion::animate(this, m_hover, true);
+		QPushButton::enterEvent(event);
+	}
+
+	void leaveEvent(QEvent *event) override
+	{
+		ControlMotion::animate(this, m_hover, false);
+		QPushButton::leaveEvent(event);
+	}
+
+	void hideEvent(QHideEvent *event) override
+	{
+		m_hover.stop();
+		m_hover.setCurrentTime(0);
+		QPushButton::hideEvent(event);
+	}
+
+	void paintEvent(QPaintEvent *event) override
+	{
+		const qreal opacity = isDown() ? 1 : m_hover.currentValue().toReal();
+		if (opacity > 0) {
+			const bool dark = qApp->property("pastesDark").toBool();
+			const QColor hover(dark ? "#191C1B" : "#E6EAE4");
+			const QColor pressed(dark ? "#3D3D3D" : "#D7E1D3");
+			QPainter painter(this);
+			painter.setRenderHint(QPainter::Antialiasing);
+			painter.setOpacity(opacity);
+			painter.setPen(Qt::NoPen);
+			painter.setBrush(isDown() ? pressed : hover);
+			painter.drawRoundedRect(rect(), 8, 8);
+		}
+		QPushButton::paintEvent(event);
+	}
+
+private:
+	QVariantAnimation m_hover;
 };
 }
 
@@ -509,14 +575,7 @@ void HistoryView::setupUi(void)
 	this->m_hint->setVisible(QSettings().value("showKeyboardHints", true).toBool());
 	this->m_undoHint = new QLabel(QObject::tr("Removed from history"), this);
 	this->m_undoHint->setObjectName("UndoHint");
-	this->m_undoButton = new RoundedButton(this);
-	this->m_undoButton->setObjectName("UndoButton");
-	this->m_undoButton->setText(QObject::tr("Undo"));
-	this->m_undoButton->setToolTip(QObject::tr("Undo deletion (Ctrl+Z)"));
-	this->m_undoButton->setFocusPolicy(Qt::NoFocus);
-	/* Align the painted button with labels, without native layout insets. */
-	this->m_undoButton->setAttribute(Qt::WA_LayoutUsesWidgetRect);
-	this->m_undoButton->setFixedHeight(24);
+	this->m_undoButton = new UndoButton(this);
 	QObject::connect(this->m_undoButton, &QPushButton::clicked, this, &HistoryView::undo);
 	this->m_undoShortcut = new QShortcut(QKeySequence("Ctrl+Z"), this);
 	QObject::connect(this->m_undoShortcut, &QShortcut::activated, this, [this](void) {

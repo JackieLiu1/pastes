@@ -48,7 +48,7 @@
         <translation>未能识别来源应用</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="709"/>
+        <location filename="ui/history/historyview.cpp" line="793"/>
         <source>%1 Open   ·   ← → Browse   ·   Drag ↑ Delete   ·   Enter Paste   ·   Space Preview</source>
         <translation>%1 打开   ·   ← → 浏览   ·   ↑ 拖动删除   ·   Enter 粘贴   ·   Space 预览</translation>
     </message>
@@ -259,7 +259,7 @@
         <translation>删除</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="488"/>
+        <location filename="ui/history/historyview.cpp" line="536"/>
         <source>Pastes</source>
         <translation>Pastes</translation>
     </message>
@@ -279,17 +279,17 @@
         <translation>输入即可搜索</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="289"/>
+        <location filename="ui/history/historyview.cpp" line="362"/>
         <source>%1 favorites</source>
         <translation>%1 条收藏</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="290"/>
+        <location filename="ui/history/historyview.cpp" line="363"/>
         <source>%1 items</source>
         <translation>%1 条记录</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="291"/>
+        <location filename="ui/history/historyview.cpp" line="364"/>
         <source>%1 of %2 items</source>
         <translation>%2 条记录中找到 %1 条</translation>
     </message>
@@ -375,17 +375,17 @@
         <translation type="vanished">预览（Space）</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="542"/>
+        <location filename="ui/history/historyview.cpp" line="576"/>
         <source>Removed from history</source>
         <translation>已从历史记录移除</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="546"/>
+        <location filename="ui/history/historyview.cpp" line="100"/>
         <source>Undo</source>
         <translation>撤销</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="547"/>
+        <location filename="ui/history/historyview.cpp" line="101"/>
         <source>Undo deletion (Ctrl+Z)</source>
         <translation>撤销删除（Ctrl+Z）</translation>
     </message>
@@ -620,7 +620,7 @@
         <translation>无法保存设置，请检查账户权限后重试。</translation>
     </message>
     <message>
-        <location filename="ui/history/historyview.cpp" line="525"/>
+        <location filename="ui/history/historyview.cpp" line="556"/>
         <location filename="ui/window/mainwindow.cpp" line="202"/>
         <source>Recording paused</source>
         <translation>记录已暂停</translation>
