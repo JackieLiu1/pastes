@@ -1,5 +1,5 @@
 #include "ui/history/searchbar.h"
-#include "ui/history/controlmotion.h"
+#include "ui/common/controlmotion.h"
 
 #include <QAbstractButton>
 #include <QApplication>

@@ -1,5 +1,5 @@
 #include "ui/history/historyview.h"
-#include "ui/history/controlmotion.h"
+#include "ui/common/controlmotion.h"
 #include "ui/history/historyemptystate.h"
 #include "ui/history/historytabs.h"
 #include "ui/history/panelmenubutton.h"

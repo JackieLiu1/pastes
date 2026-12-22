@@ -94,8 +94,7 @@ static void finishMouseTracking(NSView *view)
 	}
 }
 
-static NSPoint menuLocation(NSMenu *menu, NSView *view,
-			   const QPoint &point, bool alignRight)
+static NSPoint menuLocation(NSMenu *menu, NSView *view, const QPoint &point)
 {
 	NSPoint location = NSMakePoint(point.x(),
 		view.isFlipped ? point.y() : view.bounds.size.height-point.y());
@@ -109,8 +108,7 @@ static NSPoint menuLocation(NSMenu *menu, NSView *view,
 		}
 	}
 	const NSSize size = menu.size;
-	if (alignRight)
-		screenPoint.x -= size.width;
+	screenPoint.x -= size.width;
 	if (screen) {
 		/* AppKit can shorten a menu at its requested top-left corner.
 		 * Move the entire menu above the Dock instead of hiding actions. */
@@ -124,8 +122,7 @@ static NSPoint menuLocation(NSMenu *menu, NSView *view,
 		fromView:nil];
 }
 
-static bool popupNativeMenu(QMenu *menu, QWidget *owner,
-			    const QPoint &point, bool alignRight,
+static bool popupNativeMenu(QMenu *menu, QWidget *owner, const QPoint &point,
 			    QPointer<QAction> &chosen)
 {
 	NSView *view = nativeView(owner->window());
@@ -141,7 +138,7 @@ static bool popupNativeMenu(QMenu *menu, QWidget *owner,
 		PastesMenuSelection *selection = [[[PastesMenuSelection alloc] init]
 			autorelease];
 		NSMenu *popup = nativeMenu(menu, selection);
-		const NSPoint location = menuLocation(popup, view, point, alignRight);
+		const NSPoint location = menuLocation(popup, view, point);
 		[popup popUpMenuPositioningItem:nil atLocation:location inView:view];
 		if (windowGuard)
 			finishMouseTracking(view);
@@ -171,20 +168,8 @@ void Platform::popupMenu(QMenu *menu, QWidget *anchor)
 	const QPoint point = anchor->mapTo(anchor->window(),
 		QPoint(anchor->width(), anchor->height()+4));
 	QPointer<QAction> chosen;
-	if (!popupNativeMenu(menu, anchor, point, true, chosen))
+	if (!popupNativeMenu(menu, anchor, point, chosen))
 		menu->exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
 	else if (chosen)
 		chosen->trigger();
-}
-
-QAction *Platform::execMenuAt(QMenu *menu, QWidget *owner, const QPoint &position)
-{
-	QPointer<QAction> chosen;
-	const bool native = popupNativeMenu(menu, owner,
-		owner->window()->mapFromGlobal(position), false, chosen);
-	if (!native)
-		return menu->exec(position);
-	if (chosen)
-		chosen->trigger();
-	return chosen.data();
 }

@@ -5,7 +5,6 @@ add_library(pastes_ui STATIC
     history/historyemptystate.cpp history/historyemptystate.h
     history/historytabs.cpp history/historytabs.h
     history/panelmenubutton.cpp history/panelmenubutton.h
-    history/controlmotion.h
     history/mainframe.cpp history/mainframe.h
     history/searchbar.cpp history/searchbar.h
     history/cardinteraction.cpp history/cardinteraction.h
@@ -13,6 +12,7 @@ add_library(pastes_ui STATIC
     history/cardswipe.cpp history/cardswipe.h
     history/elasticscroll.cpp history/elasticscroll.h
 
+    cards/cardmenu.cpp cards/cardmenu.h
     cards/pasteitem.cpp cards/pasteitem.h
     cards/pasteitembarnner.cpp cards/pasteitembarnner.h
     cards/pasteitemcontext.cpp cards/pasteitemcontext.h
@@ -23,6 +23,7 @@ add_library(pastes_ui STATIC
     dialogs/settingsdialog.cpp dialogs/settingsdialog.h
     dialogs/syncsettingspage.cpp dialogs/syncsettingspage.h
 
+    common/controlmotion.h
     common/roundedwidgets.cpp common/roundedwidgets.h
     common/favoriteicon.h
     common/sourceiconview.cpp common/sourceiconview.h

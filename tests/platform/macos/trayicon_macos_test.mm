@@ -8,6 +8,7 @@
 #include "ui/history/searchbar.h"
 #include "ui/cards/pasteitem.h"
 #include <QContextMenuEvent>
+#include <QMouseEvent>
 #include <QListWidget>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -105,23 +106,27 @@ void nativeHistoryToggle(void)
 
 void selectCardMenu(PasteItem *card, const QString &label)
 {
-	__block bool selected = false;
-	id observer = [NSNotificationCenter.defaultCenter
-		addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil
-		usingBlock:^(NSNotification *notification) {
-			NSMenu *menu = notification.object;
-			if (![menu isKindOfClass:NSMenu.class]) return;
-			const NSInteger index = [menu indexOfItemWithTitle:label.toNSString()];
-			if (index < 0) return;
-			NSTimer *timer = [NSTimer timerWithTimeInterval:0.05 repeats:NO block:^(NSTimer *) {
-				selected = true; [menu performActionForItemAtIndex:index]; [menu cancelTracking];
-			}];
-			[NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
-		}];
+	bool selected = false;
+	QObject tracking;
+	QTimer::singleShot(50, &tracking, [&] {
+		auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+		if (!menu) return;
+		for (auto *action : menu->actions()) {
+			if (action->text() != label || !action->isEnabled()) continue;
+			const QPoint point = menu->actionGeometry(action).center();
+			for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+				QMouseEvent mouse(type, point, menu->mapToGlobal(point), Qt::LeftButton,
+					type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+				QCoreApplication::sendEvent(menu, &mouse);
+			}
+			selected = !menu->isVisible();
+			break;
+		}
+		if (!selected) menu->close();
+	});
 	QContextMenuEvent event(QContextMenuEvent::Mouse, QPoint(20, 20), card->mapToGlobal(QPoint(20, 20)));
 	QCoreApplication::sendEvent(card, &event);
-	[NSNotificationCenter.defaultCenter removeObserver:observer];
-	require(selected, "Native card menu action was not delivered");
+	require(selected, "Click did not select the card menu action on Cocoa");
 }
 
 void nativeFavoriteMenu(QWidget &window)
@@ -132,6 +137,7 @@ void nativeFavoriteMenu(QWidget &window)
 	QVBoxLayout layout(&window); layout.addWidget(&view);
 	history.load(); repository.finishLoad({textEntry("native favorite menu fixture")});
 	window.show(); window.activateWindow();
+	waitUntil([&] { return window.isActiveWindow(); });
 	auto *list = view.findChild<QListWidget *>();
 	auto *card = qobject_cast<PasteItem *>(list->itemWidget(list->item(0)));
 	for (bool expected : {true, false}) {
@@ -243,7 +249,7 @@ int main(int argc, char **argv)
 			/* AppKit can still query the previous input client during the focus
 			 * handoff. Qt 6.3 needs its platform window to outlive that query. */
 			QWidget menuWindow;
-			failures += runTest("native favorite menu add and remove",
+			failures += runTest("Cocoa card menu favorites, naming and order",
 				[&] { nativeFavoriteMenu(menuWindow); });
 			failures += runTest("native tray history toggle and Chinese search",
 				nativeHistoryToggle);

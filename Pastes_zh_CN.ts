@@ -202,12 +202,12 @@
         <translation>粘贴</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitem.cpp" line="282"/>
+        <location filename="ui/cards/pasteitem.cpp" line="260"/>
         <source>Copy as Plain Text</source>
         <translation>复制为纯文本</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitem.cpp" line="281"/>
+        <location filename="ui/cards/pasteitem.cpp" line="258"/>
         <location filename="ui/preview/previewdialog.cpp" line="177"/>
         <location filename="ui/preview/previewdialog.cpp" line="184"/>
         <source>Copy to Clipboard</source>
@@ -219,34 +219,34 @@
         <translation>文件路径</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitem.cpp" line="287"/>
+        <location filename="ui/cards/pasteitem.cpp" line="268"/>
         <location filename="ui/cards/pasteitembarnner.cpp" line="118"/>
         <source>Remove from Favorites</source>
         <translation>取消收藏</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitem.cpp" line="287"/>
+        <location filename="ui/cards/pasteitem.cpp" line="268"/>
         <location filename="ui/cards/pasteitembarnner.cpp" line="118"/>
         <source>Add to Favorites</source>
         <translation>加入收藏</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitem.cpp" line="290"/>
+        <location filename="ui/cards/pasteitem.cpp" line="271"/>
         <source>Name Favorite…</source>
         <translation>命名收藏…</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitem.cpp" line="293"/>
+        <location filename="ui/cards/pasteitem.cpp" line="274"/>
         <source>Move Left</source>
         <translation>左移</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitem.cpp" line="294"/>
+        <location filename="ui/cards/pasteitem.cpp" line="275"/>
         <source>Move Right</source>
         <translation>右移</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitem.cpp" line="299"/>
+        <location filename="ui/cards/pasteitem.cpp" line="264"/>
         <location filename="ui/preview/previewdialog.cpp" line="75"/>
         <location filename="ui/preview/previewdialog.cpp" line="102"/>
         <location filename="ui/preview/previewdialog.cpp" line="158"/>
@@ -254,7 +254,7 @@
         <translation>预览</translation>
     </message>
     <message>
-        <location filename="ui/cards/pasteitem.cpp" line="300"/>
+        <location filename="ui/cards/pasteitem.cpp" line="281"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>

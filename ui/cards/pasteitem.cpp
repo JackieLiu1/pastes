@@ -1,7 +1,7 @@
 #include "ui/cards/pasteitem.h"
 #include "ui/common/roundedwidgets.h"
 #include "core/clipboardcontent.h"
-#include "platform/menuintegration.h"
+#include "ui/cards/cardmenu.h"
 #include "ui/common/filepreview.h"
 
 #include <QApplication>
@@ -10,7 +10,6 @@
 #include <QUrl>
 #include <QDebug>
 #include <QKeyEvent>
-#include <QMenu>
 #include <QPointer>
 #include <QContextMenuEvent>
 #include <QStyle>
@@ -255,29 +254,34 @@ void PasteItem::contextMenuEvent(QContextMenuEvent *event)
 {
 	/* Clipboard updates can replace this card while a menu is tracking. */
 	QPointer<PasteItem> guard(this);
-	QMenu menu(this->window());
-	QAction *copyAction = menu.addAction(QObject::tr("Copy to Clipboard"));
-	QAction *plainAction = menu.addAction(QObject::tr("Copy as Plain Text"));
+	CardMenu menu(this->window());
+	QAction *copyAction = menu.addItem(CardMenu::Copy, QObject::tr("Copy to Clipboard"),
+		QKeySequence(Qt::CTRL | Qt::Key_C));
+	QAction *plainAction = menu.addItem(CardMenu::PlainText, QObject::tr("Copy as Plain Text"));
 	const HistoryEntry data = entry();
 	plainAction->setEnabled(data && data->mimeData->hasText());
 	menu.addSeparator();
-	QAction *favoriteAction = menu.addAction(data && data->favorite ?
-		QObject::tr("Remove from Favorites") : QObject::tr("Add to Favorites"));
+	QAction *previewAction = menu.addItem(CardMenu::Preview, QObject::tr("Preview"),
+		QKeySequence(Qt::Key_Space));
+	const bool favorite = data && data->favorite;
+	QAction *favoriteAction = menu.addItem(favorite ? CardMenu::Unfavorite : CardMenu::Favorite,
+		favorite ? QObject::tr("Remove from Favorites") : QObject::tr("Add to Favorites"));
 	QAction *renameAction = nullptr, *leftAction = nullptr, *rightAction = nullptr;
-	if (data && data->favorite) {
-		renameAction = menu.addAction(QObject::tr("Name Favorite…"));
-		renameAction->setShortcut(QKeySequence(Qt::Key_F2));
+	if (favorite) {
+		renameAction = menu.addItem(CardMenu::Rename, QObject::tr("Name Favorite…"),
+			QKeySequence(Qt::Key_F2));
 		if (m_moveLeft || m_moveRight) {
-			leftAction = menu.addAction(QObject::tr("Move Left"));
-			rightAction = menu.addAction(QObject::tr("Move Right"));
+			leftAction = menu.addItem(CardMenu::Left, QObject::tr("Move Left"));
+			rightAction = menu.addItem(CardMenu::Right, QObject::tr("Move Right"));
 			leftAction->setEnabled(m_moveLeft);
 			rightAction->setEnabled(m_moveRight);
 		}
 	}
-	QAction *previewAction = menu.addAction(QObject::tr("Preview"));
-	QAction *deleteAction = menu.addAction(QObject::tr("Delete"));
-	QAction *chosen = Platform::execMenuAt(&menu, this->window(), event->globalPos());
-	if (!guard || guard->isHidden())
+	menu.addSeparator();
+	QAction *deleteAction = menu.addItem(CardMenu::Delete, QObject::tr("Delete"),
+		QKeySequence(Qt::Key_Delete));
+	QAction *chosen = menu.choose(event->globalPos());
+	if (!guard || guard->isHidden() || guard->entry() != data)
 		return;
 	if (chosen == copyAction)
 		this->copyData(false, false);

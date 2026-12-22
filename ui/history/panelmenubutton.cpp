@@ -1,5 +1,5 @@
 #include "ui/history/panelmenubutton.h"
-#include "ui/history/controlmotion.h"
+#include "ui/common/controlmotion.h"
 #include "platform/menuintegration.h"
 
 #include <QApplication>
