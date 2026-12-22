@@ -1,6 +1,7 @@
 #include "platform/windowintegration.h"
 #include "ui/dialogs/settingsdialog.h"
 #include "ui/dialogs/settingsswitch.h"
+#include "ui/dialogs/settingstabs.h"
 #include "ui/dialogs/themepicker.h"
 #include "ui/common/roundedwidgets.h"
 
@@ -15,8 +16,6 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QStyle>
-#include <QTabWidget>
-#include <QTabBar>
 #include "ui/dialogs/syncsettingspage.h"
 #include <QTimer>
 #include <QVBoxLayout>
@@ -64,10 +63,7 @@ SettingsDialog::SettingsDialog(const QString &shortcut, QWidget *parent, SyncSer
 	AppDialog(QObject::tr("Settings"), 640, parent),
 	m_status(new QLabel(this)), m_shortcut(nullptr)
 {
-	auto *tabs = new QTabWidget(this);
-	tabs->setObjectName("SettingsTabs");
-	tabs->setDocumentMode(true);
-	tabs->tabBar()->setDrawBase(false);
+	auto *tabs = new SettingsTabs(this);
 	QScreen *screen = parent ? parent->screen() : QGuiApplication::primaryScreen();
 	const int availableHeight = qMax(240, screen ? screen->availableGeometry().height()-230 : 430);
 	tabs->setFixedHeight(qMin(430, availableHeight));

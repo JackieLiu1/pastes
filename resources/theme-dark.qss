@@ -115,9 +115,6 @@ QMenu::separator { height: 1px; background: #414141; margin: 5px 8px; }
 #RecordingStatus { font-size: 11px; color: #E7A28C; }
 
 #SettingsTabs::pane { border: 0; background: transparent; }
-#SettingsTabs QTabBar::tab { background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 10px 24px; margin-right: 12px; color: #D9D9D9; font-size: 13px; font-weight: 600; }
-#SettingsTabs QTabBar::tab:selected { color: #BCE9D8; border-bottom-color: #76C5AA; }
-#SettingsTabs QTabBar::tab:hover { color: #BCE9D8; }
 
 QLineEdit[syncField="true"] { border: 1px solid #4C514F; border-radius: 7px; padding: 3px 8px; color: #F2F2F2; background: #202321; }
 #SyncAction { background: transparent; border: 0; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #BCE9D8; }

@@ -14,6 +14,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QStyle>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTranslator>
@@ -103,7 +104,7 @@ void themeSelection(void)
 		"Restoring the active theme retried the settings write");
 }
 
-void pointer(SettingsSwitch *control, QEvent::Type type, int x, int y = 14)
+void pointer(QWidget *control, QEvent::Type type, int x, int y = 14)
 {
 	const QPoint point(x, y);
 	QMouseEvent event(type, point, control->mapToGlobal(point),
@@ -224,6 +225,67 @@ public:
 	int saves = 0, runs = 0, probes = 0;
 	bool running = false;
 };
+
+static void tabNavigation(void)
+{
+	FakeSync sync;
+	SettingsDialog dialog("Shift+Cmd+V", nullptr, &sync);
+	auto *tabs = dialog.findChild<QTabWidget *>("SettingsTabs");
+	auto *bar = tabs->tabBar();
+	auto *slide = bar->findChild<QVariantAnimation *>();
+	dialog.show();
+	const QRect first = bar->tabRect(0);
+	require(slide && first.width() >= 102 && first.height() == 42 &&
+		bar->tabRect(1).size() == first.size() && bar->tabRect(2).size() == first.size(),
+		"Settings tabs lost their equal hit areas or shared underline");
+	auto checkLine = [&](qreal center, bool dark) {
+		qApp->setProperty("pastesDark", dark);
+		const QImage image = bar->grab().toImage().convertToFormat(QImage::Format_RGB32);
+		const qreal scale = image.devicePixelRatio();
+		const int y = qFloor((first.bottom()+1-1.25)*scale);
+		const auto *pixels = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+		const QRgb jade = QColor(dark ? "#76C5AA" : "#007F6C").rgb();
+		for (int x = 0; x < image.width(); ++x) {
+			const qreal distance = qAbs((x+.5)/scale-center);
+			if (distance < 26 || distance > 29)
+				require((pixels[x] == jade) == (distance < 26),
+					"Jade underline moved off center, stretched or lost its solid fill");
+		}
+	};
+	auto key = [bar](Qt::Key code) {
+		QKeyEvent event(QEvent::KeyPress, code, Qt::NoModifier);
+		QCoreApplication::sendEvent(bar, &event);
+	};
+	const qreal start = QRectF(first).center().x(), end = QRectF(bar->tabRect(2)).center().x();
+	checkLine(start, false);
+	const QPoint syncTab = bar->tabRect(2).center();
+	pointer(bar, QEvent::MouseButtonPress, syncTab.x(), syncTab.y());
+	pointer(bar, QEvent::MouseButtonRelease, syncTab.x(), syncTab.y());
+	require(tabs->currentIndex() == 2 && tabs->currentWidget()->isVisible(),
+		"Clicking Sync did not switch pages immediately");
+	if (bar->style()->styleHint(QStyle::SH_Widget_Animation_Duration) > 0) {
+		require(slide->state() == QAbstractAnimation::Running && slide->duration() == 185,
+			"Click did not start the settings underline");
+		slide->setCurrentTime(40);
+		const qreal position = slide->currentValue().toReal();
+		require(position > 0 && position < 2, "Underline jumped to its destination");
+		checkLine(start+(end-start)*position/2, false);
+		key(Qt::Key_Home);
+		require(tabs->currentIndex() == 0 && slide->startValue().toReal() == position,
+			"Rapid reversal restarted the slide at a tab boundary");
+		key(Qt::Key_End);
+		slide->setCurrentTime(slide->duration());
+	}
+	require(tabs->currentIndex() == 2, "Sync lost selection at the end of the slide");
+	checkLine(end, true);
+	key(Qt::Key_Left);
+	require(tabs->currentIndex() == 1, "Left arrow did not select Shortcuts");
+	dialog.hide();
+	require(slide->state() == QAbstractAnimation::Stopped, "Hidden underline kept moving");
+	dialog.show();
+	checkLine(QRectF(bar->tabRect(1)).center().x(), false);
+}
+
 int main(int argc, char **argv)
 {
 	QApplication app(argc, argv);
@@ -237,6 +299,7 @@ int main(int argc, char **argv)
 	int failures = runTest("settings switches commit once on release", switchGestures);
 	failures += runTest("flat switches follow the pointer and restore system state", switchAppearance);
 	failures += runTest("theme picker selection, flat fills and slide reversal", themeSelection);
+	failures += runTest("settings tab navigation and flat sliding underline", tabNavigation);
 	failures += runTest("settings tabs and sync controls", [&] {
 		FakeSync sync;
 		SettingsDialog dialog("Shift+Cmd+V", nullptr, &sync);
@@ -266,7 +329,14 @@ int main(int argc, char **argv)
 				dialog.show();
 				for (int index = 0; index < tabs->count(); ++index) {
 					tabs->setCurrentIndex(index);
-					QEventLoop loop; QTimer::singleShot(100, &loop, &QEventLoop::quit); loop.exec();
+					auto *slide = tabs->tabBar()->findChild<QVariantAnimation *>();
+					if (slide->state() == QAbstractAnimation::Running) {
+						QEventLoop loop;
+						QObject::connect(slide, &QVariantAnimation::finished, &loop, &QEventLoop::quit);
+						QTimer::singleShot(1500, &loop, &QEventLoop::quit);
+						loop.exec();
+						require(slide->state() == QAbstractAnimation::Stopped, "Tab slide timed out");
+					}
 					const int directoryArg = app.arguments().indexOf("--render-dir");
 					const QString directory = directoryArg < 0 ? QDir::currentPath() : app.arguments().value(directoryArg+1);
 					require(dialog.grab().save(directory+"/settings-"+theme+"-"+QString::number(index)+".png"), "Screenshot failed");
