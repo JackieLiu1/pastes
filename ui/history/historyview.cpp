@@ -1,4 +1,5 @@
 #include "ui/history/historyview.h"
+#include "ui/history/historyemptystate.h"
 #include "ui/history/historytabs.h"
 #include "ui/history/panelmenubutton.h"
 #include "ui/cards/pasteitem.h"
@@ -296,14 +297,12 @@ void HistoryView::updateSummary(void)
 			(number == count ? QObject::tr("%1 items").arg(count) :
 			 QObject::tr("%1 of %2 items").arg(number).arg(count)));
 	}
-	if (this->m_empty) {
-		this->m_empty->setText(this->m_list->count() == 0 ?
-			QObject::tr("Copy something to get started") :
-			(m_favoritesOnly && m_search->findChild<LineEdit *>()->text().isEmpty() ?
-			 QObject::tr("Right-click an item in history to add it to Favorites") : QObject::tr("No matching items")));
-		this->m_empty->setGeometry(this->m_list->viewport()->rect());
-		this->m_empty->setVisible(number == 0);
-	}
+	m_empty->setGeometry(m_list->viewport()->rect());
+	if (number) m_empty->setState(HistoryEmptyState::Hidden);
+	else if (!m_list->count()) m_empty->setState(HistoryEmptyState::EmptyHistory);
+	else if (m_favoritesOnly && m_search->findChild<LineEdit *>()->text().isEmpty())
+		m_empty->setState(HistoryEmptyState::EmptyFavorites);
+	else m_empty->setState(HistoryEmptyState::NoMatches);
 }
 
 void HistoryView::pasteNumberedItem(int number, bool plainText)
@@ -463,10 +462,7 @@ void HistoryView::setupUi(void)
 		this->m_list->update();
 	});
 
-	this->m_empty = new QLabel(this->m_list->viewport());
-	this->m_empty->setObjectName("EmptyState");
-	this->m_empty->setAlignment(Qt::AlignCenter);
-	this->m_empty->setAttribute(Qt::WA_TransparentForMouseEvents);
+	m_empty = new HistoryEmptyState(m_list->viewport());
 
 	QLabel *brandIcon = new QLabel(this);
 	brandIcon->setPixmap(QIcon(":/resources/pastes.svg").pixmap(QSize(30, 30), this->devicePixelRatioF()));

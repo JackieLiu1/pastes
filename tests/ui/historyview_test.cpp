@@ -254,6 +254,59 @@ void favoritesFilter(void)
 		"Empty favorites retained a hidden selection");
 }
 
+void emptySearchReveal(void)
+{
+	MemoryRepository repository;
+	HistoryService history(repository);
+	QWidget window;
+	window.resize(900, 440);
+	HistoryView view(history, &window);
+	QVBoxLayout layout(&window);
+	layout.addWidget(&view);
+	history.load();
+	repository.finishLoad({textEntry("发布计划")});
+	auto *search = view.findChild<LineEdit *>();
+	auto *list = view.findChild<QListWidget *>();
+	auto *empty = view.findChild<QLabel *>("EmptyState");
+	require(empty && empty->isHidden() && empty->testAttribute(Qt::WA_TransparentForMouseEvents),
+		"Empty state obscured history or intercepted the pointer");
+	auto *reveal = empty->findChild<QVariantAnimation *>();
+	require(reveal && reveal->duration() == 500, "Missing search reveal");
+	window.show();
+	window.activateWindow();
+	search->setFocus();
+	waitUntil([&] { return search->hasFocus(); });
+	search->setText("发布会");
+	require(empty->isVisible() && empty->geometry() == list->viewport()->rect() &&
+		empty->text() == "No matching items" && !list->currentItem() && search->hasFocus(),
+		"Missing search message or search lost focus");
+	if (empty->style()->styleHint(QStyle::SH_Widget_Animation_Duration) > 0) {
+		require(reveal->state() == QAbstractAnimation::Running, "Search reveal did not start");
+		reveal->setCurrentTime(120);
+		const auto sheets = empty->grab().toImage();
+		search->setText("发布会议");
+		require(reveal->currentTime() == 120, "Another missed query restarted the reveal");
+		reveal->setCurrentTime(reveal->duration());
+		require(empty->grab().toImage() != sheets, "Empty search illustration stayed static");
+	} else {
+		require(reveal->state() == QAbstractAnimation::Stopped, "Disabled motion still played");
+	}
+	search->setText("发布");
+	require(empty->isHidden() && list->currentRow() == 0 && search->hasFocus(),
+		"Returning results left the empty state over the cards");
+	search->setText("发布会");
+	search->clear();
+	require(empty->isHidden() && reveal->state() == QAbstractAnimation::Stopped,
+		"Clearing search left the reveal running");
+	view.findChild<QPushButton *>("FavoritesTab")->click();
+	require(empty->isVisible() && empty->text().contains("Right-click") &&
+		reveal->state() == QAbstractAnimation::Stopped, "Empty favorites played the search reveal");
+	search->setText("发布会");
+	require(empty->text() == "No matching items", "Missing empty search in favorites");
+	window.hide();
+	require(reveal->state() == QAbstractAnimation::Stopped, "Hidden search kept animating");
+}
+
 void searchHighlights(void)
 {
 	MemoryRepository repository;
@@ -1827,6 +1880,7 @@ int main(int argc, char **argv)
 	failures += runTest("card thumbnails decode on paint and expire while browsing", cardThumbnailCache);
 	failures += runTest("deferred thumbnails cancel on hide and repaint on completion", deferredThumbnails);
 	failures += runTest("mixed image copies retain pixels independently of file paths", mixedImageCopies);
+	failures += runTest("empty search animates once without stealing focus", emptySearchReveal);
 	failures += runTest("jade search matches in plain and formatted text", searchHighlights);
 	failures += runTest("bounded card excerpts retain complete search, copy and preview", longTextCards);
 	failures += runTest("source icons keep uniform visible bounds on HiDPI screens", sourceIconPresentation);

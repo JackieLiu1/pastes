@@ -9,6 +9,7 @@
 #include <QSet>
 
 class SearchBar;
+class HistoryEmptyState;
 class HistoryTabs;
 class PanelMenuButton;
 class QMenu;
@@ -99,7 +100,7 @@ private:
 	QLabel *m_count = nullptr;
 	QLabel *m_hint = nullptr;
 	QLabel *m_recordingStatus = nullptr;
-	QLabel *m_empty = nullptr;
+	HistoryEmptyState *m_empty = nullptr;
 	QLabel *m_undoHint = nullptr;
 	PanelMenuButton *m_menuButton = nullptr;
 	HistoryTabs *m_tabs = nullptr;

@@ -2,6 +2,7 @@ add_library(pastes_ui STATIC
     window/mainwindow.cpp window/mainwindow.h
 
     history/historyview.cpp history/historyview.h
+    history/historyemptystate.cpp history/historyemptystate.h
     history/historytabs.cpp history/historytabs.h
     history/panelmenubutton.cpp history/panelmenubutton.h
     history/controlmotion.h
