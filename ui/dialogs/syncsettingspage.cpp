@@ -1,6 +1,7 @@
 #include "ui/dialogs/syncsettingspage.h"
 #include "ui/dialogs/settingsswitch.h"
 #include "ui/dialogs/syncactionbutton.h"
+#include "ui/dialogs/syncfield.h"
 #include "ui/common/roundedwidgets.h"
 #include "application/syncservice.h"
 #include <QFormLayout>
@@ -58,17 +59,16 @@ SyncSettingsPage::SyncSettingsPage(SyncService &sync, QWidget *parent) : QWidget
 	form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
 	form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 	const auto settings = sync.settings();
-	m_url = new QLineEdit(settings.url.toDisplayString(), card);
+	m_url = SyncField::add(form, tr("Server folder"), SyncField::Icon::Folder);
+	m_url->setText(settings.url.toDisplayString());
 	m_url->setPlaceholderText("https://dav.example.com/folder/"); m_url->setObjectName("SyncAddress");
-	m_username = new QLineEdit(settings.username, card); m_username->setObjectName("SyncUsername");
-	m_password = new QLineEdit(card); m_password->setObjectName("SyncPassword");
+	m_username = SyncField::add(form, tr("Account"), SyncField::Icon::Account);
+	m_username->setText(settings.username); m_username->setObjectName("SyncUsername");
+	m_password = SyncField::add(form, tr("Password / app password"), SyncField::Icon::Lock);
+	m_password->setObjectName("SyncPassword");
 	m_password->setEchoMode(QLineEdit::Password);
 	m_password->setPlaceholderText(QString(8, QChar(0x2022)));
 	m_password->setToolTip(tr("Leave blank to keep the saved password"));
-	for (auto *edit : {m_url, m_username, m_password}) { edit->setMinimumHeight(30); edit->setProperty("syncField", true); }
-	form->addRow(tr("Server folder"), m_url);
-	form->addRow(tr("Account"), m_username);
-	form->addRow(tr("Password / app password"), m_password);
 	auto *divider = new QFrame(card);
 	divider->setObjectName("SettingsDivider");
 	divider->setFixedHeight(1);

@@ -828,32 +828,32 @@ Then quit and reopen Pastes.</source>
 <context>
     <name>SyncSettingsPage</name>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="49"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="50"/>
         <source>Your history, across devices</source>
         <translation>让历史记录随设备同步</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="51"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="52"/>
         <source>Sync text, links and images through your own WebDAV server. Files and folders stay on this device.</source>
         <translation>通过自己的 WebDAV 服务同步文字、链接和图片。文件与文件夹仅保留在本机。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="67"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="71"/>
         <source>Leave blank to keep the saved password</source>
         <translation>留空则保留已保存的密码</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="69"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="62"/>
         <source>Server folder</source>
         <translation>服务器目录</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="70"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="65"/>
         <source>Account</source>
         <translation>账号</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="71"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="67"/>
         <source>Password / app password</source>
         <translation>密码 / 应用密码</translation>
     </message>

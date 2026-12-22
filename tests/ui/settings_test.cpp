@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QDir>
 #include <QFrame>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
@@ -308,6 +309,82 @@ public:
 	bool running = false, rejectSave = false;
 };
 
+static void syncFields(void)
+{
+	FakeSync sync;
+	SyncSettingsPage page(sync);
+	auto *folder = page.findChild<QLineEdit *>("SyncAddress");
+	auto *account = page.findChild<QLineEdit *>("SyncUsername");
+	auto *password = page.findChild<QLineEdit *>("SyncPassword");
+	require(folder && account && password, "Missing connection fields");
+	/* Keep the sample area clear of placeholder glyphs. */
+	folder->setPlaceholderText({});
+	password->setPlaceholderText({});
+	for (bool dark : {false, true}) {
+		QFile style(dark ? ":/resources/theme-dark.qss" : ":/resources/theme-light.qss");
+		require(style.open(QIODevice::ReadOnly), "Missing settings theme");
+		qApp->setProperty("pastesDark", dark);
+		page.setStyleSheet(QString::fromUtf8(style.readAll()));
+		page.resize(dark ? 510 : 590, 420);
+		page.show();
+		page.activateWindow();
+		folder->setFocus();
+		waitUntil([&] { return folder->hasFocus(); });
+		const QRgb jade = QColor(dark ? "#76C5AA" : "#237B68").rgb();
+		const QRgb fill = QColor(dark ? "#202321" : "#FFFFFF").rgb();
+		for (auto *edit : {folder, account, password}) {
+			auto *card = edit->parentWidget();
+			const QRect bounds = edit->geometry();
+			const QPoint icon(17, bounds.height()/2);
+			require(edit->hasFocus() && edit->height() >= 32 &&
+				card->childAt(edit->mapToParent(icon)) == edit &&
+				edit->inputMethodQuery(Qt::ImCursorRectangle).toRect().center().x() > 25,
+				"An icon intercepted a click, tab or input method cursor");
+			QImage image;
+			waitUntil([&] {
+				image = card->grab(bounds).toImage().convertToFormat(QImage::Format_RGB32);
+				const auto *row = reinterpret_cast<const QRgb *>(image.constScanLine(0));
+				return row[image.width()/2] == jade;
+			});
+			const auto labels = card->findChildren<QLabel *>("SyncFieldLabel");
+			require(labels.size() == 3, "Missing connection captions");
+			for (auto *label : labels) {
+				const bool active = label->buddy() == edit;
+				require(label->property("active").toBool() == active &&
+					(!active || label->palette().color(QPalette::WindowText) ==
+						QColor(dark ? "#A8EED3" : "#115F4B")),
+					"Sync field caption did not follow keyboard focus");
+			}
+			const qreal scale = image.devicePixelRatio();
+			int ink = 0;
+			for (int y = qCeil(5*scale); y < image.height()-qCeil(5*scale); ++y) {
+				const auto *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+				for (int x = qCeil(9*scale); x < qFloor(25*scale); ++x)
+					if (line[x] != fill) ++ink;
+				for (int x = image.width()/2; x < image.width()-qCeil(9*scale); ++x)
+					require(line[x] == fill, "Sync field gained a gradient or raised center");
+			}
+			require(ink > 15 && edit->geometry() == bounds, "Missing line icon or shifting field");
+			if (edit != password) {
+				QKeyEvent tab(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier);
+				QCoreApplication::sendEvent(edit, &tab);
+			}
+		}
+	}
+	account->setFocus();
+	QInputMethodEvent preedit("tongbu", {});
+	QCoreApplication::sendEvent(account, &preedit);
+	require(account->text().isEmpty(), "Preedit appeared in the saved account text");
+	QInputMethodEvent commit;
+	commit.setCommitString(QStringLiteral("同步"));
+	QCoreApplication::sendEvent(account, &commit);
+	require(account->text() == QStringLiteral("同步") && !sync.saves, "Lost the input method commit");
+	password->setText("sample");
+	require(password->echoMode() == QLineEdit::Password && password->displayText() != password->text(),
+		"Sync password is visible");
+	qApp->setProperty("pastesDark", false);
+}
+
 static void autoSyncSwitch(void)
 {
 	FakeSync sync;
@@ -504,6 +581,7 @@ int main(int argc, char **argv)
 	failures += runTest("theme picker selection, flat fills and slide reversal", themeSelection);
 	failures += runTest("settings tab navigation and flat sliding underline", tabNavigation);
 	failures += runTest("shortcut keycaps, row hover and fallback updates", shortcutKeycaps);
+	failures += runTest("sync fields keep native input and flat jade focus", syncFields);
 	failures += runTest("automatic sync switch alignment and deferred save", autoSyncSwitch);
 	failures += runTest("sync action flat fills and completion feedback", syncActions);
 	failures += runTest("settings tabs and sync controls", [&] {
@@ -536,6 +614,7 @@ int main(int argc, char **argv)
 				dialog.show();
 				for (int index = 0; index < tabs->count(); ++index) {
 					tabs->setCurrentIndex(index);
+					if (index == 2) dialog.findChild<QLineEdit *>("SyncAddress")->setFocus();
 					auto *slide = tabs->tabBar()->findChild<QVariantAnimation *>();
 					if (slide->state() == QAbstractAnimation::Running) {
 						QEventLoop loop;

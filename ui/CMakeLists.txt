@@ -26,6 +26,7 @@ add_library(pastes_ui STATIC
     dialogs/shortcutrow.cpp dialogs/shortcutrow.h
     dialogs/themepicker.cpp dialogs/themepicker.h
     dialogs/syncactionbutton.cpp dialogs/syncactionbutton.h
+    dialogs/syncfield.cpp dialogs/syncfield.h
     dialogs/syncsettingspage.cpp dialogs/syncsettingspage.h
 
     common/controlmotion.h

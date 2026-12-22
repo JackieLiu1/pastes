@@ -117,4 +117,10 @@ QMenu::separator { height: 1px; background: #414141; margin: 5px 8px; }
 #SettingsTabs::pane { border: 0; background: transparent; }
 
 QLineEdit[syncField="true"] { border: 1px solid #4C514F; border-radius: 7px; padding: 3px 8px; color: #F2F2F2; background: #202321; }
+#SyncFieldLabel { font-size: 11px; font-weight: 600; color: #E8EFEB; }
+#SyncFieldLabel[active="true"] { color: #A8EED3; }
+SyncSettingsPage QLineEdit {
+	background: transparent; border: 0; color: #E8EFEB; font-size: 11px; font-weight: 500;
+	selection-background-color: #1C4038; selection-color: #F1F1F1;
+}
 #SyncStatus { color: #BCE9D8; font-size: 12px; }
