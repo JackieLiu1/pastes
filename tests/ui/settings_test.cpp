@@ -7,9 +7,9 @@
 #include "ui/dialogs/syncsettingspage.h"
 #include "application/syncservice.h"
 #include <QApplication>
-#include <QCheckBox>
 #include <QFile>
 #include <QDir>
+#include <QFrame>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
@@ -308,6 +308,58 @@ public:
 	bool running = false, rejectSave = false;
 };
 
+static void autoSyncSwitch(void)
+{
+	FakeSync sync;
+	sync.config.enabled = true;
+	SyncSettingsPage page(sync);
+	page.resize(590, 420);
+	page.show();
+	auto *control = page.findChild<SettingsSwitch *>("SyncEnabled");
+	auto *label = page.findChild<QLabel *>("SettingsSectionTitle");
+	auto *divider = page.findChild<QFrame *>("SettingsDivider");
+	auto *password = page.findChild<QLineEdit *>("SyncPassword");
+	auto *status = page.findChild<QLabel *>("SyncStatus");
+	auto *save = page.findChild<SyncActionButton *>();
+	require(control && control->isChecked() && label && label->buddy() == control &&
+		!label->text().isEmpty() && control->accessibleName() == label->text(),
+		"Automatic sync lost its saved state or caption");
+	require(password && divider && status && save && divider->height() == 1 &&
+		divider->y() > password->geometry().bottom() && control->y() > divider->y() &&
+		label->x() == divider->x() && label->geometry().right() < control->x() &&
+		control->geometry().right() == password->geometry().right() &&
+		divider->geometry().right() == password->geometry().right(),
+		"Automatic sync row no longer spans the form or aligns with the fields");
+	pointer(control, QEvent::MouseButtonPress, 33);
+	pointer(control, QEvent::MouseMove, 13);
+	require(control->isChecked(), "Dragging changed sync before release");
+	pointer(control, QEvent::MouseButtonRelease, 13);
+	const auto pending = status->text();
+	require(!control->isChecked() && !pending.isEmpty() && pending != sync.status() &&
+		!sync.saves && !sync.runs && !sync.probes && sync.config.enabled,
+		"Dragging should only stage the automatic sync change");
+	pointer(label, QEvent::MouseButtonPress, 8);
+	pointer(label, QEvent::MouseButtonRelease, 8);
+	require(control->isChecked() && !sync.saves && status->text() == sync.status(),
+		"Clicking the caption did not undo the pending change");
+	for (auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+		QKeyEvent space(type, Qt::Key_Space, Qt::NoModifier);
+		QCoreApplication::sendEvent(control, &space);
+	}
+	require(status->text() == pending && !sync.saves, "Space did not stage the change");
+	emit sync.statusChanged();
+	require(status->text() == sync.status() && !control->isChecked() && !sync.saves,
+		"The pending setting hid a new service status or changed during refresh");
+	sync.rejectSave = true;
+	save->click();
+	require(sync.config.enabled && !control->isChecked() && status->text() == "Save failed",
+		"Failed save lost the pending change or hid the error");
+	sync.rejectSave = false;
+	save->click();
+	require(sync.saves == 1 && !sync.config.enabled && status->text() == sync.status(),
+		"Save did not apply the pending automatic sync setting");
+}
+
 static void syncActions(void)
 {
 	using State = SyncActionButton::State;
@@ -367,7 +419,7 @@ static void syncActions(void)
 	test->click();
 	sync.running = false; emit sync.connectionTestFinished(true); emit sync.statusChanged();
 	require(test->state() == State::Done && test->geometry() == bounds, "Probe confirmation moved the button");
-	page.findChild<QCheckBox *>("SyncEnabled")->setChecked(true);
+	page.findChild<SettingsSwitch *>("SyncEnabled")->click();
 	now->click();
 	require(now->state() == State::Running && test->state() == State::Idle, "Sync did not replace probe feedback");
 	sync.running = false; emit sync.syncFinished(true); emit sync.statusChanged();
@@ -452,6 +504,7 @@ int main(int argc, char **argv)
 	failures += runTest("theme picker selection, flat fills and slide reversal", themeSelection);
 	failures += runTest("settings tab navigation and flat sliding underline", tabNavigation);
 	failures += runTest("shortcut keycaps, row hover and fallback updates", shortcutKeycaps);
+	failures += runTest("automatic sync switch alignment and deferred save", autoSyncSwitch);
 	failures += runTest("sync action flat fills and completion feedback", syncActions);
 	failures += runTest("settings tabs and sync controls", [&] {
 		FakeSync sync;
@@ -464,11 +517,12 @@ int main(int argc, char **argv)
 		dialog.findChild<QLineEdit *>("SyncAddress")->setText("https://dav.example.com/history/");
 		dialog.findChild<QLineEdit *>("SyncUsername")->setText("user@example.com");
 		password->setText("test-secret");
-		dialog.findChild<QCheckBox *>("SyncEnabled")->setChecked(true);
+		dialog.findChild<SettingsSwitch *>("SyncEnabled")->click();
 		const auto buttons = dialog.findChildren<QPushButton *>("SyncAction");
 		require(buttons.size() == 3, "Missing sync action buttons");
 		buttons[0]->click();
-		require(sync.saves == 1 && sync.password == "test-secret" && password->text().isEmpty(), "Saving did not clear the password field");
+		require(sync.saves == 1 && sync.config.enabled && sync.password == "test-secret" &&
+			password->text().isEmpty(), "Saving did not enable sync or clear the password field");
 		buttons[1]->click(); require(sync.probes == 1, "Connection test was not dispatched");
 		sync.running = false; emit sync.connectionTestFinished(true); emit sync.statusChanged();
 		buttons[2]->click(); require(sync.runs == 1, "Manual sync was not dispatched");

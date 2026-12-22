@@ -1,13 +1,46 @@
 #include "ui/dialogs/syncsettingspage.h"
+#include "ui/dialogs/settingsswitch.h"
 #include "ui/dialogs/syncactionbutton.h"
 #include "ui/common/roundedwidgets.h"
 #include "application/syncservice.h"
-#include <QCheckBox>
 #include <QFormLayout>
+#include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QVBoxLayout>
 #include <QLocale>
+
+namespace {
+
+/* Keep the old checkbox caption clickable without adding a second tab stop. */
+class SwitchLabel final : public QLabel
+{
+public:
+	explicit SwitchLabel(SettingsSwitch *control)
+		: QLabel(control->accessibleName(), control->parentWidget())
+	{
+		setObjectName("SettingsSectionTitle");
+		setBuddy(control);
+	}
+
+protected:
+	void mousePressEvent(QMouseEvent *event) override
+	{
+		if (event->button() == Qt::LeftButton) event->accept();
+		else QLabel::mousePressEvent(event);
+	}
+
+	void mouseReleaseEvent(QMouseEvent *event) override
+	{
+		auto *control = qobject_cast<SettingsSwitch *>(buddy());
+		if (control && event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()))
+			control->click();
+		else QLabel::mouseReleaseEvent(event);
+	}
+};
+
+}
 
 SyncSettingsPage::SyncSettingsPage(SyncService &sync, QWidget *parent) : QWidget(parent), m_sync(sync)
 {
@@ -20,7 +53,7 @@ SyncSettingsPage::SyncSettingsPage(SyncService &sync, QWidget *parent) : QWidget
 	auto *card = new RoundedWidget(RoundedRole::PreviewContent, this);
 	card->setObjectName("AppDialogCard");
 	auto *form = new QFormLayout(card);
-	form->setContentsMargins(16, 12, 16, 12); form->setSpacing(10);
+	form->setContentsMargins(16, 12, 16, 9); form->setSpacing(10);
 	form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
 	form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
@@ -36,9 +69,17 @@ SyncSettingsPage::SyncSettingsPage(SyncService &sync, QWidget *parent) : QWidget
 	form->addRow(tr("Server folder"), m_url);
 	form->addRow(tr("Account"), m_username);
 	form->addRow(tr("Password / app password"), m_password);
-	m_enabled = new QCheckBox(tr("Enable automatic sync"), card);
-	m_enabled->setObjectName("SyncEnabled"); m_enabled->setChecked(settings.enabled);
-	form->addRow(QString(), m_enabled); layout->addWidget(card);
+	auto *divider = new QFrame(card);
+	divider->setObjectName("SettingsDivider");
+	divider->setFixedHeight(1);
+	form->addRow(divider);
+	m_enabled = new SettingsSwitch(tr("Enable automatic sync"), settings.enabled, card);
+	m_enabled->setObjectName("SyncEnabled");
+	auto *row = new QHBoxLayout;
+	row->addWidget(new SwitchLabel(m_enabled), 1);
+	row->addWidget(m_enabled);
+	form->addRow(row);
+	layout->addWidget(card);
 	auto *actions = new QHBoxLayout;
 	actions->setSpacing(10);
 	using Action = SyncActionButton::Action;
@@ -57,7 +98,8 @@ SyncSettingsPage::SyncSettingsPage(SyncService &sync, QWidget *parent) : QWidget
 	layout->addStretch();
 	connect(&sync, &SyncService::connectionTestFinished, m_test, &SyncActionButton::finish);
 	connect(&sync, &SyncService::syncFinished, m_now, &SyncActionButton::finish);
-	connect(&sync, &SyncService::statusChanged, this, &SyncSettingsPage::refresh);
+	connect(&sync, &SyncService::statusChanged, this, [this] { refresh(); });
+	connect(m_enabled, &QAbstractButton::toggled, this, [this] { refresh(true); });
 	refresh();
 }
 void SyncSettingsPage::execute(SyncActionButton *button)
@@ -81,13 +123,16 @@ void SyncSettingsPage::execute(SyncActionButton *button)
 	}
 	refresh();
 }
-void SyncSettingsPage::refresh(void)
+void SyncSettingsPage::refresh(bool switchEdited)
 {
-	QString status = m_sync.status();
+	/* A later service update must still surface errors while the switch is unsaved. */
+	const bool pending = switchEdited && m_enabled->isChecked() != m_sync.settings().enabled;
+	QString status = pending && !m_sync.busy()
+		? tr("Click \"Save connection\" to apply changes.") : m_sync.status();
 	if (m_sync.lastSuccess().isValid()) status += "\n"+tr("Last sync: %1").arg(QLocale().toString(m_sync.lastSuccess().toLocalTime(), QLocale::ShortFormat));
 	m_status->setText(status);
 	for (auto *button : {m_save, m_test, m_now}) {
-		if (m_sync.busy() && button->state() == SyncActionButton::State::Done)
+		if ((pending || m_sync.busy()) && button->state() == SyncActionButton::State::Done)
 			button->setState(SyncActionButton::State::Idle);
 		button->setEnabled(!m_sync.busy());
 	}

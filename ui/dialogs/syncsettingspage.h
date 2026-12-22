@@ -3,7 +3,7 @@
 #include <QWidget>
 class SyncService;
 class QLineEdit;
-class QCheckBox;
+class SettingsSwitch;
 class QLabel;
 class SyncActionButton;
 class SyncSettingsPage final : public QWidget
@@ -13,10 +13,10 @@ public:
 	explicit SyncSettingsPage(SyncService &sync, QWidget *parent = nullptr);
 private:
 	void execute(SyncActionButton *button);
-	void refresh(void);
+	void refresh(bool switchEdited = false);
 	SyncService &m_sync;
 	QLineEdit *m_url, *m_username, *m_password;
-	QCheckBox *m_enabled;
+	SettingsSwitch *m_enabled;
 	QLabel *m_status;
 	SyncActionButton *m_save, *m_test, *m_now;
 };

@@ -828,62 +828,67 @@ Then quit and reopen Pastes.</source>
 <context>
     <name>SyncSettingsPage</name>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="16"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="49"/>
         <source>Your history, across devices</source>
         <translation>让历史记录随设备同步</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="18"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="51"/>
         <source>Sync text, links and images through your own WebDAV server. Files and folders stay on this device.</source>
         <translation>通过自己的 WebDAV 服务同步文字、链接和图片。文件与文件夹仅保留在本机。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="34"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="67"/>
         <source>Leave blank to keep the saved password</source>
         <translation>留空则保留已保存的密码</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="36"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="69"/>
         <source>Server folder</source>
         <translation>服务器目录</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="37"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="70"/>
         <source>Account</source>
         <translation>账号</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="38"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="71"/>
         <source>Password / app password</source>
         <translation>密码 / 应用密码</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="39"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="76"/>
         <source>Enable automatic sync</source>
         <translation>开启自动同步</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="45"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="86"/>
         <source>Save connection</source>
         <translation>保存连接</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="46"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="87"/>
         <source>Test connection</source>
         <translation>测试连接</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="47"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="88"/>
         <source>Sync now</source>
         <translation>立即同步</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="55"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="96"/>
         <source>Each item keeps its copy time. History is retained for 30 days. Items over 20 MB or images over 20 megapixels are skipped. The server can read the synced content; use a private account.</source>
         <translation>逐条同步并保留复制时间，历史保留 30 天。跳过超过 20 MB 或 2000 万像素的内容。服务端可读取同步内容，请使用私人账号。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="87"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="131"/>
+        <source>Click &quot;Save connection&quot; to apply changes.</source>
+        <translation>点击「保存连接」以应用更改。</translation>
+    </message>
+    <message>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="132"/>
         <source>Last sync: %1</source>
         <translation>上次同步：%1</translation>
     </message>
