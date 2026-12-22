@@ -2,6 +2,7 @@
 #include "ui/dialogs/settingsdialog.h"
 #include "ui/dialogs/settingsswitch.h"
 #include "ui/dialogs/shortcutrow.h"
+#include "ui/dialogs/syncactionbutton.h"
 #include "ui/dialogs/themepicker.h"
 #include "ui/dialogs/syncsettingspage.h"
 #include "application/syncservice.h"
@@ -291,17 +292,90 @@ class FakeSync final : public SyncService
 {
 public:
 	SyncSettings settings(void) const override { return config; }
-	bool save(const SyncSettings &value, const QString &secret, QString *) override { config = value; password = secret; ++saves; return true; }
-	void synchronize(void) override { ++runs; }
-	void testConnection(void) override { ++probes; }
+	bool save(const SyncSettings &value, const QString &secret, QString *error) override
+	{
+		if (rejectSave) { *error = "Save failed"; return false; }
+		config = value; password = secret; ++saves; return true;
+	}
+	void synchronize(void) override { ++runs; running = config.enabled; emit statusChanged(); }
+	void testConnection(void) override { ++probes; running = true; emit statusChanged(); }
 	bool busy(void) const override { return running; }
 	QString status(void) const override { return QCoreApplication::translate("WebDavSync", "Ready to sync."); }
 	QDateTime lastSuccess(void) const override { return {}; }
 	SyncSettings config;
 	QString password;
 	int saves = 0, runs = 0, probes = 0;
-	bool running = false;
+	bool running = false, rejectSave = false;
 };
+
+static void syncActions(void)
+{
+	using State = SyncActionButton::State;
+	FakeSync sync;
+	SyncSettingsPage page(sync);
+	page.resize(590, 420);
+	page.show();
+	const auto buttons = page.findChildren<SyncActionButton *>();
+	require(buttons.size() == 3, "Missing sync action buttons");
+	auto *save = buttons[0], *test = buttons[1], *now = buttons[2];
+	for (auto *button : buttons) {
+		require(!button->autoDefault() && button->accessibleName() == button->text() &&
+			button->height() == 35, "Sync button lost its label or changed default behavior");
+		QEvent leave(QEvent::Leave);
+		QCoreApplication::sendEvent(button, &leave);
+	}
+	for (bool dark : {false, true}) {
+		qApp->setProperty("pastesDark", dark);
+		for (auto *button : buttons) {
+			const QColor fill = button == save ? QColor(dark ? "#76C5AA" : "#237B68")
+						      : QColor(dark ? "#252E2B" : "#FBFEF9");
+			const QImage image = button->grab().toImage().convertToFormat(QImage::Format_RGB32);
+			const qreal scale = image.devicePixelRatio();
+			for (int y = 5; y < 30; ++y) {
+				const auto *line = reinterpret_cast<const QRgb *>(image.constScanLine(qFloor(y*scale)));
+				const int end = y == 5 ? button->width()-10 : 11;
+				for (int x = 8; x < end; ++x)
+					require(line[qFloor(x*scale)] == fill.rgb(), "Sync action gained a raised fill");
+			}
+		}
+	}
+	qApp->setProperty("pastesDark", false);
+	auto *secret = page.findChild<QLineEdit *>("SyncPassword");
+	secret->setText("sample");
+	sync.rejectSave = true;
+	test->click();
+	require(!sync.probes && test->state() == State::Idle && secret->text() == "sample" &&
+		page.findChild<QLabel *>("SyncStatus")->text() == "Save failed",
+		"Failed save started a probe, cleared the password or hid the error");
+	sync.rejectSave = false;
+	save->click();
+	require(save->state() == State::Done && secret->text().isEmpty(), "Save did not confirm success");
+	now->click();
+	require(now->state() == State::Idle && save->state() == State::Idle,
+		"Rejected manual sync left a stale confirmation or spinner");
+	const QRect bounds = test->geometry();
+	test->click();
+	require(test->state() == State::Running && save->state() == State::Idle && !test->isEnabled(),
+		"Test should only animate its own button");
+	test->click();
+	now->click();
+	require(sync.probes == 1 && sync.runs == 1, "Busy buttons repeated work");
+	emit sync.statusChanged();
+	require(test->state() == State::Running, "A status update completed the test");
+	sync.running = false; emit sync.connectionTestFinished(false); emit sync.statusChanged();
+	require(test->state() == State::Idle && test->isEnabled(), "Failed probe showed success");
+	test->click();
+	sync.running = false; emit sync.connectionTestFinished(true); emit sync.statusChanged();
+	require(test->state() == State::Done && test->geometry() == bounds, "Probe confirmation moved the button");
+	page.findChild<QCheckBox *>("SyncEnabled")->setChecked(true);
+	now->click();
+	require(now->state() == State::Running && test->state() == State::Idle, "Sync did not replace probe feedback");
+	sync.running = false; emit sync.syncFinished(true); emit sync.statusChanged();
+	require(now->state() == State::Done, "Manual sync did not confirm success");
+	waitUntil([&] { return now->state() == State::Idle; });
+	emit sync.syncFinished(true);
+	require(now->state() == State::Idle, "Automatic sync confirmed a manual action");
+}
 
 static void tabNavigation(void)
 {
@@ -378,6 +452,7 @@ int main(int argc, char **argv)
 	failures += runTest("theme picker selection, flat fills and slide reversal", themeSelection);
 	failures += runTest("settings tab navigation and flat sliding underline", tabNavigation);
 	failures += runTest("shortcut keycaps, row hover and fallback updates", shortcutKeycaps);
+	failures += runTest("sync action flat fills and completion feedback", syncActions);
 	failures += runTest("settings tabs and sync controls", [&] {
 		FakeSync sync;
 		SettingsDialog dialog("Shift+Cmd+V", nullptr, &sync);
@@ -395,10 +470,10 @@ int main(int argc, char **argv)
 		buttons[0]->click();
 		require(sync.saves == 1 && sync.password == "test-secret" && password->text().isEmpty(), "Saving did not clear the password field");
 		buttons[1]->click(); require(sync.probes == 1, "Connection test was not dispatched");
+		sync.running = false; emit sync.connectionTestFinished(true); emit sync.statusChanged();
 		buttons[2]->click(); require(sync.runs == 1, "Manual sync was not dispatched");
-		sync.running = true; emit sync.statusChanged();
 		for (const auto *button : buttons) require(!button->isEnabled(), "Actions remain enabled during a run");
-		sync.running = false; emit sync.statusChanged();
+		sync.running = false; emit sync.syncFinished(false); emit sync.statusChanged();
 		if (app.arguments().contains("--render")) {
 			for (const QString &theme : {QString("light"),QString("dark")}) {
 				QFile file(":/resources/theme-"+theme+".qss"); require(file.open(QIODevice::ReadOnly), "Theme missing");

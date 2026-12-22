@@ -212,6 +212,7 @@ void WebDavSync::configure(void)
 				m_status = success
 					? tr("Connection verified: read, write and delete are available.")
 					: error;
+				emit connectionTestFinished(success);
 				emit statusChanged();
 				return;
 			}
@@ -307,6 +308,7 @@ void WebDavSync::finishRun(void)
 									   : tr("Sync finished with skipped items: %1").arg(m_warning);
 	} else
 		m_status = m_runError.isEmpty() ? tr("Could not save synchronized history.") : m_runError;
+	emit syncFinished(success);
 	emit statusChanged();
 	if (m_settings.enabled) m_timer.start(success ? 30000 : 60000);
 	m_again = false;

@@ -25,11 +25,13 @@ add_library(pastes_ui STATIC
     dialogs/settingsswitch.cpp dialogs/settingsswitch.h
     dialogs/shortcutrow.cpp dialogs/shortcutrow.h
     dialogs/themepicker.cpp dialogs/themepicker.h
+    dialogs/syncactionbutton.cpp dialogs/syncactionbutton.h
     dialogs/syncsettingspage.cpp dialogs/syncsettingspage.h
 
     common/controlmotion.h
     common/roundedwidgets.cpp common/roundedwidgets.h
     common/favoriteicon.h
+    common/syncicon.h
     common/sourceiconview.cpp common/sourceiconview.h
     common/filepreview.cpp common/filepreview.h
 )

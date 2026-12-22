@@ -1,4 +1,5 @@
 #include "ui/dialogs/syncsettingspage.h"
+#include "ui/dialogs/syncactionbutton.h"
 #include "ui/common/roundedwidgets.h"
 #include "application/syncservice.h"
 #include <QCheckBox>
@@ -39,39 +40,55 @@ SyncSettingsPage::SyncSettingsPage(SyncService &sync, QWidget *parent) : QWidget
 	m_enabled->setObjectName("SyncEnabled"); m_enabled->setChecked(settings.enabled);
 	form->addRow(QString(), m_enabled); layout->addWidget(card);
 	auto *actions = new QHBoxLayout;
-	auto button = [this,actions](const QString &text, const QString &name) {
-		auto *button = new RoundedButton(this);
-		button->setText(text); button->setObjectName("SyncAction"); button->setAccessibleName(name);
-		button->setAutoDefault(false); actions->addWidget(button); return button;
-	};
-	m_save = button(tr("Save connection"), tr("Save connection")); m_save->setProperty("primary", true);
-	m_test = button(tr("Test connection"), tr("Test connection"));
-	m_now = button(tr("Sync now"), tr("Sync now"));
+	actions->setSpacing(10);
+	using Action = SyncActionButton::Action;
+	m_save = new SyncActionButton(Action::Save, tr("Save connection"), this);
+	m_test = new SyncActionButton(Action::Test, tr("Test connection"), this);
+	m_now = new SyncActionButton(Action::Sync, tr("Sync now"), this);
+	for (auto *button : {m_save, m_test, m_now}) {
+		actions->addWidget(button);
+		connect(button, &QPushButton::clicked, this, [this, button] { execute(button); });
+	}
 	actions->addStretch(); layout->addLayout(actions);
 	m_status = new QLabel(this); m_status->setObjectName("SyncStatus"); m_status->setWordWrap(true);
 	m_status->setTextInteractionFlags(Qt::TextSelectableByMouse); layout->addWidget(m_status);
 	auto *note = new QLabel(tr("Each item keeps its copy time. History is retained for 30 days. Items over 20 MB or images over 20 megapixels are skipped. The server can read the synced content; use a private account."), this);
 	note->setObjectName("AppDialogMuted"); note->setWordWrap(true); layout->addWidget(note);
 	layout->addStretch();
-	connect(m_save, &QPushButton::clicked, this, [this] { save(); });
-	connect(m_test, &QPushButton::clicked, this, [this] { if (save()) m_sync.testConnection(); });
-	connect(m_now, &QPushButton::clicked, this, [this] { if (save()) m_sync.synchronize(); });
+	connect(&sync, &SyncService::connectionTestFinished, m_test, &SyncActionButton::finish);
+	connect(&sync, &SyncService::syncFinished, m_now, &SyncActionButton::finish);
 	connect(&sync, &SyncService::statusChanged, this, &SyncSettingsPage::refresh);
 	refresh();
 }
-bool SyncSettingsPage::save(void)
+void SyncSettingsPage::execute(SyncActionButton *button)
 {
+	using State = SyncActionButton::State;
+	for (auto *action : {m_save, m_test, m_now}) action->setState(State::Idle);
 	SyncSettings settings;
 	settings.url = QUrl(m_url->text().trimmed()); settings.username = m_username->text().trimmed();
 	settings.enabled = m_enabled->isChecked();
 	QString error;
-	if (!m_sync.save(settings, m_password->text(), &error)) { m_status->setText(error); return false; }
-	m_password->clear(); refresh(); return true;
+	if (!m_sync.save(settings, m_password->text(), &error)) { m_status->setText(error); return; }
+	m_password->clear();
+	if (button == m_save) {
+		button->setState(State::Done);
+	} else {
+		button->setState(State::Running);
+		if (button == m_test) m_sync.testConnection();
+		else m_sync.synchronize();
+		/* Validation can reject a request before any asynchronous work starts. */
+		if (!m_sync.busy()) button->finish(false);
+	}
+	refresh();
 }
 void SyncSettingsPage::refresh(void)
 {
 	QString status = m_sync.status();
 	if (m_sync.lastSuccess().isValid()) status += "\n"+tr("Last sync: %1").arg(QLocale().toString(m_sync.lastSuccess().toLocalTime(), QLocale::ShortFormat));
 	m_status->setText(status);
-	for (auto *button : {m_save,m_test,m_now}) button->setEnabled(!m_sync.busy());
+	for (auto *button : {m_save, m_test, m_now}) {
+		if (m_sync.busy() && button->state() == SyncActionButton::State::Done)
+			button->setState(SyncActionButton::State::Idle);
+		button->setEnabled(!m_sync.busy());
+	}
 }

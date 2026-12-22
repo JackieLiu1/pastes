@@ -5,19 +5,19 @@ class SyncService;
 class QLineEdit;
 class QCheckBox;
 class QLabel;
-class QPushButton;
+class SyncActionButton;
 class SyncSettingsPage final : public QWidget
 {
 	Q_OBJECT
 public:
 	explicit SyncSettingsPage(SyncService &sync, QWidget *parent = nullptr);
 private:
-	bool save(void);
+	void execute(SyncActionButton *button);
 	void refresh(void);
 	SyncService &m_sync;
 	QLineEdit *m_url, *m_username, *m_password;
 	QCheckBox *m_enabled;
 	QLabel *m_status;
-	QPushButton *m_save, *m_test, *m_now;
+	SyncActionButton *m_save, *m_test, *m_now;
 };
 #endif

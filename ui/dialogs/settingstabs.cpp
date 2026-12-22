@@ -1,11 +1,11 @@
 #include "ui/dialogs/settingstabs.h"
 #include "ui/common/controlmotion.h"
+#include "ui/common/syncicon.h"
 
 #include <QApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPainterPath>
 #include <QTabBar>
 
 namespace {
@@ -34,21 +34,9 @@ void drawIcon(QPainter &painter, int page)
 				painter.drawPoint(QPointF(4.75+key*3.5, 7.4+row*2.7));
 		painter.drawLine(QLineF(7, 12.9, 13, 12.9));
 		break;
-	case Sync: {
-		const QRectF circle(2.6, 2.6, 14.8, 14.8);
-		QPainterPath arrow;
-		arrow.arcMoveTo(circle, 170);
-		arrow.arcTo(circle, 170, -129);
-		arrow.lineTo(17.3, 7);
-		arrow.moveTo(17.3, 2.8);
-		arrow.lineTo(17.3, 7);
-		arrow.lineTo(13.1, 7);
-		painter.drawPath(arrow);
-		painter.translate(20, 20);
-		painter.rotate(180);
-		painter.drawPath(arrow);
+	case Sync:
+		drawSyncArrows(painter);
 		break;
-	}
 	}
 }
 

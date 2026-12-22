@@ -828,65 +828,62 @@ Then quit and reopen Pastes.</source>
 <context>
     <name>SyncSettingsPage</name>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="15"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="16"/>
         <source>Your history, across devices</source>
         <translation>让历史记录随设备同步</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="17"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="18"/>
         <source>Sync text, links and images through your own WebDAV server. Files and folders stay on this device.</source>
         <translation>通过自己的 WebDAV 服务同步文字、链接和图片。文件与文件夹仅保留在本机。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="33"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="34"/>
         <source>Leave blank to keep the saved password</source>
         <translation>留空则保留已保存的密码</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="35"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="36"/>
         <source>Server folder</source>
         <translation>服务器目录</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="36"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="37"/>
         <source>Account</source>
         <translation>账号</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="37"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="38"/>
         <source>Password / app password</source>
         <translation>密码 / 应用密码</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="38"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="39"/>
         <source>Enable automatic sync</source>
         <translation>开启自动同步</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="47"/>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="47"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="45"/>
         <source>Save connection</source>
         <translation>保存连接</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="48"/>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="48"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="46"/>
         <source>Test connection</source>
         <translation>测试连接</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="49"/>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="49"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="47"/>
         <source>Sync now</source>
         <translation>立即同步</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="53"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="55"/>
         <source>Each item keeps its copy time. History is retained for 30 days. Items over 20 MB or images over 20 megapixels are skipped. The server can read the synced content; use a private account.</source>
         <translation>逐条同步并保留复制时间，历史保留 30 天。跳过超过 20 MB 或 2000 万像素的内容。服务端可读取同步内容，请使用私人账号。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/syncsettingspage.cpp" line="74"/>
+        <location filename="ui/dialogs/syncsettingspage.cpp" line="87"/>
         <source>Last sync: %1</source>
         <translation>上次同步：%1</translation>
     </message>
@@ -895,63 +892,63 @@ Then quit and reopen Pastes.</source>
     <name>WebDavSync</name>
     <message>
         <location filename="sync/webdavsync.cpp" line="17"/>
-        <location filename="sync/webdavsync.cpp" line="155"/>
+        <location filename="sync/webdavsync.cpp" line="158"/>
         <source>Sync is off.</source>
         <translation>同步已关闭。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="79"/>
-        <location filename="sync/webdavsync.cpp" line="290"/>
+        <location filename="sync/webdavsync.cpp" line="82"/>
+        <location filename="sync/webdavsync.cpp" line="310"/>
         <source>Could not save synchronized history.</source>
         <translation>无法保存同步的历史记录。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="116"/>
+        <location filename="sync/webdavsync.cpp" line="119"/>
         <source>Enter an HTTPS WebDAV folder address without embedded credentials or query parameters.</source>
         <translation>请输入 HTTPS WebDAV 目录地址，地址中不要包含账号、密码或查询参数。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="119"/>
+        <location filename="sync/webdavsync.cpp" line="122"/>
         <source>The account name contains unsupported characters.</source>
         <translation>账号含有不支持的字符。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="150"/>
+        <location filename="sync/webdavsync.cpp" line="153"/>
         <source>Could not save sync settings.</source>
         <translation>无法保存同步设置。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="155"/>
+        <location filename="sync/webdavsync.cpp" line="158"/>
         <source>Ready to sync.</source>
         <translation>已就绪，可以同步。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="202"/>
+        <location filename="sync/webdavsync.cpp" line="213"/>
         <source>Connection verified: read, write and delete are available.</source>
         <translation>连接成功，读取、写入和删除均可用。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="287"/>
+        <location filename="sync/webdavsync.cpp" line="307"/>
         <source>Up to date.</source>
         <translation>已同步至最新。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="288"/>
+        <location filename="sync/webdavsync.cpp" line="308"/>
         <source>Sync finished with skipped items: %1</source>
         <translation>同步完成，部分条目已跳过：%1</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="240"/>
+        <location filename="sync/webdavsync.cpp" line="260"/>
         <source>Enable sync to share your clipboard history.</source>
         <translation>请先开启同步，再同步剪贴板历史。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="256"/>
+        <location filename="sync/webdavsync.cpp" line="276"/>
         <source>Testing connection…</source>
         <translation>正在测试连接…</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="256"/>
+        <location filename="sync/webdavsync.cpp" line="276"/>
         <source>Syncing items…</source>
         <translation>正在逐条同步…</translation>
     </message>

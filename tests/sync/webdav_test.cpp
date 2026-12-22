@@ -294,7 +294,16 @@ void servicePersistence()
 		history.load(); repository.finishLoad({item});
 		QString error;
 		require(service.save(server.settings(), "pass", &error), "Service settings could not be saved");
+		QList<bool> probes;
+		QObject::connect(&service, &SyncService::connectionTestFinished, &service,
+			[&](bool success) { probes.append(success); });
+		server.failPut = true;
+		service.testConnection(); waitUntil([&] { return !service.busy(); });
+		service.testConnection(); waitUntil([&] { return !service.busy(); });
+		require(probes == QList<bool>{false, true} && !service.lastSuccess().isValid(),
+			"Connection feedback lost a failed write or counted a probe as a sync");
 		service.synchronize(); waitUntil([&] { return !service.busy(); });
+		require(probes.size() == 2, "A sync was reported as a connection test");
 		require(service.lastSuccess().isValid() && server.files.size() == 1, "Service did not bootstrap local history");
 		QFile config(QSettings().fileName()); require(config.open(QIODevice::ReadOnly), "Test settings missing");
 		require(!config.readAll().contains("pass"), "Password leaked into ordinary preferences");

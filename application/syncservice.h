@@ -26,6 +26,9 @@ public:
 	virtual QDateTime lastSuccess(void) const = 0;
 signals:
 	void statusChanged(void);
+	/* Only started operations report completion. Sync includes local writes. */
+	void connectionTestFinished(bool success);
+	void syncFinished(bool success);
 };
 
 class SecretStore

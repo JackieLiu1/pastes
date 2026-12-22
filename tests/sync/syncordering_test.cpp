@@ -238,6 +238,9 @@ void databaseFailureAcknowledged()
 		"create trigger reject_item before insert on item begin select raise(ABORT,'injected "
 		"write failure'); end");
 	int failures = 0;
+	QList<bool> results;
+	QObject::connect(&service, &SyncService::syncFinished, &service,
+		[&](bool success) { results.append(success); });
 	QObject::connect(&repository, &HistoryRepository::commitFailed, &repository,
 		[&](quint64, const QString &) { ++failures; });
 	save(service, server.settings());
@@ -253,6 +256,8 @@ void databaseFailureAcknowledged()
 	sql(path, "drop trigger reject_item");
 	run(service);
 	run(service);
+	require(results == QList<bool>{false, false, true, true},
+		"Sync feedback ignored a failed transaction or reported a retry twice");
 	require(service.lastSuccess().isValid() && read(repository).size() == 1 &&
 			sql(path, "select count(*) from sync_applied") > 0,
 		"Successful retry did not commit history before acknowledgement");

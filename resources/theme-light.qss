@@ -121,9 +121,6 @@ QMenu::separator { height: 1px; background: #E5E8DF; margin: 5px 8px; }
 #SettingsTabs::pane { border: 0; background: transparent; }
 
 QLineEdit[syncField="true"] { border: 1px solid #B8C4BC; border-radius: 7px; padding: 3px 8px; color: #283B35; background: #FFFFFF; }
-#SyncAction { background: transparent; border: 0; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #163D2F; }
-#SyncAction[primary="true"] { color: #FFFFFF; }
-#SyncAction:disabled { color: #819087; }
 #SyncStatus { color: #293A35; font-size: 12px; }
 
 #PasteItemFrame[contentKind="code"] #FavoriteButton {
