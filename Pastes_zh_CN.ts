@@ -472,7 +472,7 @@
     </message>
     <message>
         <location filename="ui/dialogs/appdialog.cpp" line="255"/>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="168"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="155"/>
         <source>Done</source>
         <translation>完成</translation>
     </message>
@@ -497,125 +497,125 @@
         <translation>外观</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="99"/>
+        <location filename="ui/dialogs/themepicker.cpp" line="64"/>
         <source>Light</source>
         <translation>浅色</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="99"/>
+        <location filename="ui/dialogs/themepicker.cpp" line="64"/>
         <source>Dark</source>
         <translation>深色</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="111"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="98"/>
         <source>Color theme</source>
         <translation>界面主题</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="111"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="98"/>
         <source>For the panel and its windows.</source>
         <translation>适用于主面板和弹窗。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="113"/>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="115"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="100"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="102"/>
         <source>Keyboard hints</source>
         <translation>快捷键提示</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="115"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="102"/>
         <source>Show the controls below your cards.</source>
         <translation>在卡片下方显示操作提示。</translation>
     </message>
     <message>
         <location filename="ui/dialogs/settingsdialog.cpp" line="88"/>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="120"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="107"/>
         <source>General</source>
         <translation>常规</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="121"/>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="124"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="108"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="111"/>
         <source>Launch at sign-in</source>
         <translation>开机启动</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="125"/>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="201"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="112"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="188"/>
         <source>Ready in the tray when you need it.</source>
         <translation>登录后在托盘待命，随时可用。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="125"/>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="202"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="112"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="189"/>
         <source>Startup is not available on this platform yet.</source>
         <translation>此平台暂不支持开机启动。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="137"/>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="139"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="124"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="126"/>
         <source>Pause clipboard recording</source>
         <translation>暂停记录剪贴板</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="139"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="126"/>
         <source>Keep existing history; skip new copies.</source>
         <translation>保留已有历史，不记录新复制的内容。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="145"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="132"/>
         <source>Shortcuts</source>
         <translation>快捷键</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="146"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="133"/>
         <source>Keyboard controls</source>
         <translation>键盘操作</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="154"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="141"/>
         <source>Open history</source>
         <translation>打开历史面板</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="155"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="142"/>
         <source>Paste selected item</source>
         <translation>粘贴选中条目</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="155"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="142"/>
         <source>Enter / Double-click</source>
         <translation>Enter / 双击</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="156"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="143"/>
         <source>Preview selected item</source>
         <translation>预览选中条目</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="157"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="144"/>
         <source>Search history</source>
         <translation>搜索历史记录</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="160"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="147"/>
         <source>Sync</source>
         <translation>同步</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="165"/>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="177"/>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="229"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="152"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="164"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="216"/>
         <source>Changes are saved automatically.</source>
         <translation>修改立即生效并自动保存。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="177"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="164"/>
         <source>Save the connection before syncing.</source>
         <translation>连接信息需保存后再同步。</translation>
     </message>
     <message>
-        <location filename="ui/dialogs/settingsdialog.cpp" line="220"/>
+        <location filename="ui/dialogs/settingsdialog.cpp" line="207"/>
         <source>Could not save settings. Check your account permissions and try again.</source>
         <translation>无法保存设置，请检查账户权限后重试。</translation>
     </message>

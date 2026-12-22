@@ -5,7 +5,6 @@
 #include "platform/startupintegration.h"
 
 class QLabel;
-class QButtonGroup;
 class QVariant;
 class SettingsSwitch;
 class SyncService;
@@ -28,12 +27,10 @@ protected:
 private:
 	bool savePreference(const QString &key, const QVariant &value);
 	void showError(const QString &error);
-	void updateThemeChoices(void);
 	void updateStartupState(void);
 	StartupIntegration m_startup;
 	QLabel *m_status;
 	QLabel *m_shortcut;
-	QButtonGroup *m_themes;
 	SettingsSwitch *m_startup_switch = nullptr;
 	QLabel *m_startup_detail = nullptr;
 	QString m_startup_status;

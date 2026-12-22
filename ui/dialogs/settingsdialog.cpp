@@ -1,11 +1,11 @@
 #include "platform/windowintegration.h"
 #include "ui/dialogs/settingsdialog.h"
 #include "ui/dialogs/settingsswitch.h"
+#include "ui/dialogs/themepicker.h"
 #include "ui/common/roundedwidgets.h"
 
 #include <QAbstractButton>
 #include <QApplication>
-#include <QButtonGroup>
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -62,7 +62,7 @@ static void divider(QVBoxLayout *rows)
 
 SettingsDialog::SettingsDialog(const QString &shortcut, QWidget *parent, SyncService *sync) :
 	AppDialog(QObject::tr("Settings"), 640, parent),
-	m_status(new QLabel(this)), m_shortcut(nullptr), m_themes(new QButtonGroup(this))
+	m_status(new QLabel(this)), m_shortcut(nullptr)
 {
 	auto *tabs = new QTabWidget(this);
 	tabs->setObjectName("SettingsTabs");
@@ -89,24 +89,11 @@ SettingsDialog::SettingsDialog(const QString &shortcut, QWidget *parent, SyncSer
 	QWidget *content = groups->parentWidget();
 	QSettings preferences;
 	auto *appearance = section(groups, QObject::tr("Appearance"), content);
-	auto *choices = new QWidget(content);
-	auto *buttons = new QHBoxLayout(choices);
-	buttons->setContentsMargins(0, 0, 0, 0); buttons->setSpacing(4);
-	const QString theme = preferences.value("theme", "light").toString();
-	for (int i = 0; i < 2; ++i) {
-		auto *button = new RoundedButton(choices);
-		button->setObjectName("SettingsChoice"); button->setCheckable(true);
-		button->setText(i == 0 ? QObject::tr("Light") : QObject::tr("Dark"));
-		button->setAutoDefault(false); button->setFixedSize(68, 36);
-		m_themes->addButton(button, i);
-		button->setChecked((i == 0) == (theme == "light")); buttons->addWidget(button);
-	}
-	updateThemeChoices();
-	QObject::connect(m_themes, &QButtonGroup::idClicked, this, [this](int id) {
-		const QString theme = id == 0 ? QStringLiteral("light") : QStringLiteral("dark");
+	auto *choices = new ThemePicker(preferences.value("theme", "light").toString() != "light", content);
+	connect(choices, &ThemePicker::darkChanged, this, [this, choices](bool dark) {
+		const QString theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
 		if (savePreference(QStringLiteral("theme"), theme)) emit themeChanged(theme);
-		else m_themes->button(qApp->property("pastesDark").toBool() ? 1 : 0)->setChecked(true);
-		updateThemeChoices();
+		else choices->setDark(qApp->property("pastesDark").toBool());
 	});
 	settingRow(appearance, QObject::tr("Color theme"), QObject::tr("For the panel and its windows."), choices);
 	divider(appearance);
@@ -229,12 +216,4 @@ void SettingsDialog::showError(const QString &error)
 	m_status->setText(error.isEmpty() ? QObject::tr("Changes are saved automatically.") : error);
 	m_status->setProperty("error", !error.isEmpty());
 	m_status->style()->unpolish(m_status); m_status->style()->polish(m_status);
-}
-
-void SettingsDialog::updateThemeChoices(void)
-{
-	for (QAbstractButton *button : m_themes->buttons()) {
-		button->setProperty("primary", button->isChecked());
-		button->style()->unpolish(button); button->style()->polish(button); button->update();
-	}
 }

@@ -1,6 +1,7 @@
 #include "tests/support/testsupport.h"
 #include "ui/dialogs/settingsdialog.h"
 #include "ui/dialogs/settingsswitch.h"
+#include "ui/dialogs/themepicker.h"
 #include "ui/dialogs/syncsettingspage.h"
 #include "application/syncservice.h"
 #include <QApplication>
@@ -12,11 +13,95 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QSettings>
+#include <QStyle>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTranslator>
 
 namespace {
+
+void themeSelection(void)
+{
+	QSettings preferences;
+	preferences.setValue("theme", "light");
+	SettingsDialog dialog("Shift+Cmd+V");
+	auto *picker = dialog.findChild<ThemePicker *>();
+	require(picker, "Missing theme picker");
+	auto *choices = picker->findChild<QButtonGroup *>();
+	auto *slide = picker->findChild<QVariantAnimation *>();
+	require(choices && choices->exclusive() && choices->buttons().size() == 2 && slide,
+		"Theme choices lost their shared selection or slide");
+	auto *light = choices->button(0), *dark = choices->button(1);
+	require(light && dark && light->isChecked() && !dark->isChecked(), "Wrong initial theme");
+	QStringList changes;
+	auto apply = [&](const QString &theme) {
+		QFile file(":/resources/theme-"+theme+".qss");
+		require(file.open(QIODevice::ReadOnly), "Theme missing");
+		qApp->setProperty("pastesDark", theme == "dark");
+		dialog.setStyleSheet(QString::fromUtf8(file.readAll()));
+	};
+	apply("light");
+	QObject::connect(&dialog, &SettingsDialog::themeChanged, &dialog, [&](const QString &theme) {
+		changes.append(theme);
+		apply(theme);
+	});
+	dialog.show();
+	const QRect left = light->geometry(), right = dark->geometry();
+	require(left.size() == right.size() && left.right()+1 == right.left() &&
+		left.height() == 30 && left.width() >= 78, "Theme choices have unequal hit areas");
+	const auto checkFace = [&](const QRect &face, const QColor &color) {
+		const QImage image = picker->grab().toImage().convertToFormat(QImage::Format_RGB32);
+		const qreal scale = image.devicePixelRatio();
+		/* Check a vertical strip beside the icon and the strip above the label. */
+		for (int y = 4; y < face.height()-4; ++y) {
+			const int line = qRound((face.top()+y)*scale);
+			const auto *pixels = reinterpret_cast<const QRgb *>(image.constScanLine(line));
+			const int end = y < 6 ? face.width()-12 : 9;
+			for (int x = y < 6 ? 12 : 7; x < end; ++x) {
+				require(pixels[qRound((face.left()+x)*scale)] == color.rgb(),
+					"Theme slider gained a gradient or raised center");
+			}
+		}
+	};
+	checkFace(left, QColor("#D1F0E0"));
+	light->click();
+	require(changes.isEmpty(), "Re-selecting the active theme reloaded it");
+	dark->click();
+	require(dark->isChecked() && changes == QStringList{"dark"} &&
+		preferences.value("theme") == "dark", "Dark theme was not saved and applied once");
+	const bool animated = picker->style()->styleHint(QStyle::SH_Widget_Animation_Duration) > 0;
+	if (animated) {
+		require(slide->state() == QAbstractAnimation::Running && slide->duration() == 205,
+			"Switching the style sheet interrupted the theme slide");
+		slide->setCurrentTime(50);
+		const qreal position = slide->currentValue().toReal();
+		light->click();
+		require(position > 0 && position < 1 && slide->startValue().toReal() == position,
+			"Reversing a theme slide jumped to an endpoint");
+		dark->click();
+		slide->setCurrentTime(slide->duration());
+	}
+	checkFace(right, QColor("#20493D"));
+	require(light->geometry() == left && dark->geometry() == right, "Theme change moved a button");
+	SettingsDialog reopened("Shift+Cmd+V");
+	auto *restored = reopened.findChild<ThemePicker *>();
+	require(restored && restored->findChild<QButtonGroup *>()->checkedId() == 1,
+		"Reopening settings lost the saved selection");
+	QKeyEvent arrow(QEvent::KeyPress, Qt::Key_Left, Qt::NoModifier);
+	QCoreApplication::sendEvent(dark, &arrow);
+	require(light->isChecked() && changes.last() == "light" && preferences.value("theme") == "light",
+		"Left arrow did not switch back to light");
+	auto *tabs = dialog.findChild<QTabWidget *>();
+	tabs->setCurrentIndex(1);
+	require(slide->state() == QAbstractAnimation::Stopped, "Hidden theme picker kept moving");
+	tabs->setCurrentIndex(0);
+	checkFace(left, QColor("#D1F0E0"));
+	const auto count = changes.size();
+	picker->setDark(true);
+	picker->setDark(false);
+	require(changes.size() == count && slide->state() == QAbstractAnimation::Stopped,
+		"Restoring the active theme retried the settings write");
+}
 
 void pointer(SettingsSwitch *control, QEvent::Type type, int x, int y = 14)
 {
@@ -151,6 +236,7 @@ int main(int argc, char **argv)
 	if (app.arguments().contains("--render") && (translator.load(QCoreApplication::applicationDirPath()+"/../Resources/Pastes_zh_CN.qm") || translator.load("Pastes_zh_CN.qm"))) app.installTranslator(&translator);
 	int failures = runTest("settings switches commit once on release", switchGestures);
 	failures += runTest("flat switches follow the pointer and restore system state", switchAppearance);
+	failures += runTest("theme picker selection, flat fills and slide reversal", themeSelection);
 	failures += runTest("settings tabs and sync controls", [&] {
 		FakeSync sync;
 		SettingsDialog dialog("Shift+Cmd+V", nullptr, &sync);
@@ -176,6 +262,7 @@ int main(int argc, char **argv)
 			for (const QString &theme : {QString("light"),QString("dark")}) {
 				QFile file(":/resources/theme-"+theme+".qss"); require(file.open(QIODevice::ReadOnly), "Theme missing");
 				app.setProperty("pastesDark", theme == "dark"); app.setStyleSheet(QString::fromUtf8(file.readAll()));
+				dialog.findChild<ThemePicker *>()->setDark(theme == "dark");
 				dialog.show();
 				for (int index = 0; index < tabs->count(); ++index) {
 					tabs->setCurrentIndex(index);
