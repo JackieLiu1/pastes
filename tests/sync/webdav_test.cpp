@@ -18,6 +18,34 @@
 #include <QJsonDocument>
 
 namespace {
+void existingAndMissingFolders(void)
+{
+	DavServer server;
+	QTemporaryDir temp;
+	Client client(server.settings(), temp.path());
+	server.intercept = [](const QByteArray &method, const QString &, QByteArray &) {
+		return method == "MKCOL" ? 503 : 0;
+	};
+	client.run();
+	require(client.success, qPrintable(client.error));
+	require(server.collections == 0 && server.listings == 1, "Idle poll tried to create existing folders");
+
+	server.intercept = [&](const QByteArray &method, const QString &, QByteArray &) {
+		if (method == "PROPFIND" && !server.collections) return 404;
+		if (method == "MKCOL" && server.collections == 1) return 405;
+		return 0;
+	};
+	client.run();
+	require(client.success && server.collections == 3 && server.listings == 3,
+		"Missing collection was not created and listed");
+	server.intercept = [](const QByteArray &method, const QString &, QByteArray &) {
+		return method == "PROPFIND" ? 404 : 0;
+	};
+	client.run();
+	require(!client.success && server.collections == 6 && server.listings == 5,
+		"Persistent 404 caused a creation loop or was accepted as an empty folder");
+}
+
 void incrementalAndDelete()
 {
 	DavServer server; QTemporaryDir temp;
@@ -658,6 +686,7 @@ int main(int argc, char **argv)
 	QCoreApplication::setApplicationName("Contracts");
 	qRegisterMetaType<SyncDelivery>();
 	int failures = 0;
+	failures += runTest("only create missing WebDAV folders", existingAndMissingFolders);
 	failures += runTest("per-item incremental merge and deletion", incrementalAndDelete);
 	failures += runTest("favorite lifetime, unstar expiry and stale-device reconciliation", favoritesSync);
 	failures += runTest("concurrent favorite operations retain newest copy time", concurrentFavoriteMetadata);

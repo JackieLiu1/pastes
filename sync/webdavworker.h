@@ -43,7 +43,7 @@ private:
 	using Response = std::function<void(int, const QByteArray &)>;
 	void request(const QByteArray &method, const QString &relative, const QByteArray &body, Response done);
 	void ensureDirectory(int index);
-	void list(void);
+	void list(bool createIfMissing);
 	void downloadNext(void);
 	void uploadNext(void);
 	bool prepareRetention(qint64 now);

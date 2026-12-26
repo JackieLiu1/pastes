@@ -242,22 +242,23 @@ void WebDavWorker::run(bool probe)
 	if (m_running) return;
 	m_running = true; m_probe = probe;
 	if (!m_error.isEmpty()) { complete(m_error); return; }
-	ensureDirectory(0);
+	list(true);
 }
 void WebDavWorker::ensureDirectory(int index)
 {
 	static const QStringList directories{"Pastes/", "Pastes/v1/", "Pastes/v1/events/"};
-	if (index == directories.size()) { list(); return; }
+	if (index == directories.size()) { list(false); return; }
 	request("MKCOL", directories[index], {}, [this,index](int status, const QByteArray &) {
 		if (status != 201 && status != 405) { complete(tr("Could not create the sync folder (HTTP %1).").arg(status)); return; }
 		ensureDirectory(index+1);
 	});
 }
-void WebDavWorker::list(void)
+void WebDavWorker::list(bool createIfMissing)
 {
 	request("PROPFIND", "Pastes/v1/events/",
 		"<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>",
-		[this](int status, const QByteArray &bytes) {
+		[this,createIfMissing](int status, const QByteArray &bytes) {
+		if (status == 404 && createIfMissing) { ensureDirectory(0); return; }
 		if (status != 207) { complete(tr("The address is not a readable WebDAV folder (HTTP %1).").arg(status)); return; }
 		QXmlStreamReader xml(bytes);
 		QSet<QString> remote;

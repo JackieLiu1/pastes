@@ -41,15 +41,21 @@ public:
 					if (onRequest) onRequest(method);
 					const QString path = QString::fromUtf8(request.value(1));
 					int status = 200;
-					QByteArray response;
+					QByteArray response, extraHeaders;
+					if (method == "MKCOL") ++collections;
+					if (method == "PROPFIND") ++listings;
+					if (method == "GET") ++gets;
+					if (method == "PUT") ++puts;
+					const int failure = intercept ? intercept(method, path, extraHeaders) : 0;
 					if (fields.value("authorization") != "Basic dXNlcjpwYXNz")
 						status = 401;
 					else if (redirect)
 						status = 302;
+					else if (failure)
+						status = failure;
 					else if (method == "MKCOL")
 						status = 201;
 					else if (method == "PROPFIND") {
-						++listings;
 						status = 207;
 						response = "<d:multistatus xmlns:d=\"DAV:\">";
 						for (auto it = files.begin(); it != files.end(); ++it)
@@ -58,13 +64,11 @@ public:
 						response += "</d:multistatus>";
 						if (badListing) response = "<html>login required</html>";
 					} else if (method == "GET") {
-						++gets;
 						if (!files.contains(path))
 							status = 404;
 						else
 							response = corrupt ? QByteArray("{}") : files.value(path);
 					} else if (method == "PUT") {
-						++puts;
 						if (failPut) {
 							failPut = false;
 							status = 503;
@@ -79,7 +83,7 @@ public:
 					} else
 						status = 405;
 					socket->write("HTTP/1.1 " + QByteArray::number(status) +
-						" Result\r\nConnection: close\r\nContent-Length: " +
+						" Result\r\nConnection: close\r\n" + extraHeaders + "Content-Length: " +
 						QByteArray::number(response.size()) + "\r\n\r\n" + response);
 					socket->disconnectFromHost();
 				});
@@ -91,8 +95,9 @@ public:
 		return {QUrl(QString("http://127.0.0.1:%1/").arg(serverPort())), "user", true};
 	}
 	QHash<QString, QByteArray> files;
-	int puts = 0, gets = 0, listings = 0;
+	int puts = 0, gets = 0, listings = 0, collections = 0;
 	std::function<void(const QByteArray &)> onRequest;
+	std::function<int(const QByteArray &, const QString &, QByteArray &)> intercept;
 	bool failPut = false, corrupt = false, redirect = false, badListing = false;
 };
 class Client final : public QObject
