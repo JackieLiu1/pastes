@@ -9,6 +9,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QTimer>
 #include <QXmlStreamReader>
@@ -19,6 +20,34 @@ namespace {
 // local index records successful validation of immutable document hashes;
 // new or changed documents still go through the full parser.
 constexpr int cacheValidationVersion = 1;
+const QString eventsPath = QStringLiteral("Pastes/v1/events/");
+
+// Nutstore returns a Link header on partial PROPFIND responses. Only the
+// query may change: never send the account credentials to a different URL.
+bool nextPage(const QByteArray &header, const QUrl &current, QUrl *next)
+{
+	if (header.isEmpty()) return true;
+	static const QRegularExpression link(
+		R"((?:^|,)\s*<([^>]*)>\s*([^,]*))");
+	static const QRegularExpression relation(
+		R"(;\s*rel\s*=\s*(?:"(?:[^"]*\s)?next(?:\s[^"]*)?"|next)(?=\s*(?:;|,|$)))",
+		QRegularExpression::CaseInsensitiveOption);
+	const auto value = QString::fromLatin1(header);
+	auto links = link.globalMatch(value);
+	while (links.hasNext()) {
+		const auto match = links.next();
+		if (!relation.match(match.captured(2)).hasMatch()) continue;
+		const QUrl target(match.captured(1), QUrl::StrictMode);
+		const auto page = current.resolved(target);
+		const auto flags = QUrl::RemoveQuery | QUrl::StripTrailingSlash;
+		if (!next->isEmpty() || !target.isValid() || !page.isValid() ||
+			page.adjusted(flags) != current.adjusted(flags) || page.query().isEmpty())
+			return false;
+		*next = current;
+		next->setQuery(page.query(QUrl::FullyEncoded));
+	}
+	return !next->isEmpty() || !relation.match(value).hasMatch();
+}
 
 bool validId(const QString &id)
 {
@@ -203,10 +232,22 @@ void WebDavWorker::accept(QByteArray document, bool pending, const QString &know
 		emit warning(m_error);
 }
 
-void WebDavWorker::request(const QByteArray &method, const QString &relative, const QByteArray &body, Response done)
+QUrl WebDavWorker::endpoint(const QString &relative) const
 {
 	QUrl url = m_settings.url;
 	url.setPath(url.path()+relative);
+	return url;
+}
+
+void WebDavWorker::request(const QByteArray &method, const QString &relative, const QByteArray &body, Response done)
+{
+	send(method, endpoint(relative), body, [done](int status, const QByteArray &data, const QByteArray &) {
+		done(status, data);
+	});
+}
+
+void WebDavWorker::send(const QByteArray &method, const QUrl &url, const QByteArray &body, ResponseWithLink done)
+{
 	QNetworkRequest request(url);
 	request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
 	request.setTransferTimeout(15000);
@@ -233,8 +274,7 @@ void WebDavWorker::request(const QByteArray &method, const QString &relative, co
 		if (!status) { complete(tr("Connection failed. Check the address, certificate and network.")); return; }
 		if (status >= 300 && status < 400) { complete(tr("The server redirected the request. Enter its final WebDAV address.")); return; }
 		if (status == 401 || status == 403) { complete(tr("Access denied. Check the account, password and folder permissions.")); return; }
-		// Errors with an HTTP status are handled by each WebDAV operation.
-		done(status, *data);
+		done(status, *data, reply->rawHeader("Link"));
 	});
 }
 void WebDavWorker::run(bool probe)
@@ -242,68 +282,82 @@ void WebDavWorker::run(bool probe)
 	if (m_running) return;
 	m_running = true; m_probe = probe;
 	if (!m_error.isEmpty()) { complete(m_error); return; }
-	list(true);
+	m_remote.clear();
+	m_pages.clear();
+	m_listingCount = 0;
+	list(endpoint(eventsPath), true);
 }
 void WebDavWorker::ensureDirectory(int index)
 {
-	static const QStringList directories{"Pastes/", "Pastes/v1/", "Pastes/v1/events/"};
-	if (index == directories.size()) { list(false); return; }
+	static const QStringList directories{"Pastes/", "Pastes/v1/", eventsPath};
+	if (index == directories.size()) { list(endpoint(eventsPath), false); return; }
 	request("MKCOL", directories[index], {}, [this,index](int status, const QByteArray &) {
 		if (status != 201 && status != 405) { complete(tr("Could not create the sync folder (HTTP %1).").arg(status)); return; }
 		ensureDirectory(index+1);
 	});
 }
-void WebDavWorker::list(bool createIfMissing)
+void WebDavWorker::list(const QUrl &url, bool createIfMissing)
 {
-	request("PROPFIND", "Pastes/v1/events/",
+	send("PROPFIND", url,
 		"<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>",
-		[this,createIfMissing](int status, const QByteArray &bytes) {
+		[this,url,createIfMissing](int status, const QByteArray &bytes, const QByteArray &link) {
 		if (status == 404 && createIfMissing) { ensureDirectory(0); return; }
 		if (status != 207) { complete(tr("The address is not a readable WebDAV folder (HTTP %1).").arg(status)); return; }
 		QXmlStreamReader xml(bytes);
-		QSet<QString> remote;
-		QUrl collection = m_settings.url;
-		collection.setPath(collection.path()+"Pastes/v1/events/");
-		int count = 0;
+		const QUrl collection = endpoint(eventsPath);
 		bool multistatus = false;
 		while (!xml.atEnd()) {
 			xml.readNext();
 			if (xml.isStartElement() && xml.name() == u"multistatus" && xml.namespaceUri() == u"DAV:") multistatus = true;
 			if (xml.isStartElement() && xml.name() == u"href" && xml.namespaceUri() == u"DAV:") {
-				if (++count > 20001) { complete(tr("The sync history exceeds the record limit.")); return; }
 				const QUrl href = collection.resolved(QUrl(xml.readElementText()));
+				if (href == collection) continue;
+				if (++m_listingCount > 20000) { complete(tr("The sync history exceeds the record limit.")); return; }
 				const QString prefix = collection.path();
 				if (href.scheme() != collection.scheme() || href.authority() != collection.authority() || !href.path().startsWith(prefix)) continue;
 				const QString name = href.path().mid(prefix.size());
-				if (name.endsWith(".json") && validId(name.chopped(5))) remote.insert(name.chopped(5));
+				if (name.endsWith(".json") && validId(name.chopped(5))) m_remote.insert(name.chopped(5));
 			}
 		}
-		if (xml.hasError() || !multistatus) { complete(tr("The server returned an invalid WebDAV listing.")); return; }
-		if (m_probe) {
-			// A connection test verifies write/read/delete, not only a successful login.
-			const QString probe = "Pastes/v1/events/probe-"+QString::number(QDateTime::currentMSecsSinceEpoch())+".tmp";
-			request("PUT", probe, "pastes-webdav-test", [this,probe](int code, const QByteArray &) {
-				if (code != 201 && code != 204 && code != 200) { complete(tr("The WebDAV folder is not writable (HTTP %1).").arg(code)); return; }
-				request("GET", probe, {}, [this,probe](int code, const QByteArray &data) {
-					const bool valid = code == 200 && data == "pastes-webdav-test";
-					request("DELETE", probe, {}, [this,valid](int code, const QByteArray &) {
-						complete(valid && (code == 204 || code == 200) ? QString() : tr("The WebDAV read/delete check failed."));
-					});
-				});
-			});
+		QUrl next;
+		if (xml.hasError() || !multistatus || !nextPage(link, url, &next) || (!next.isEmpty() &&
+			(m_pages.size() >= 100 || m_pages.contains(next.query(QUrl::FullyEncoded))))) {
+			complete(tr("The server returned an invalid WebDAV listing."));
 			return;
 		}
-		m_downloads.clear(); m_cleanup.clear();
-		for (const auto &id : remote) {
-			if (!m_records.contains(id)) m_downloads.append(id);
-			else if (SyncContent::expired(m_records[id], QDateTime::currentMSecsSinceEpoch())) m_cleanup.append(id);
+		if (!next.isEmpty()) {
+			m_pages.insert(next.query(QUrl::FullyEncoded));
+			list(next, false);
+			return;
 		}
-		m_remote = remote;
-		// Restore active cached records if a server copy was lost; never mirror
-		// an empty remote folder as local deletion.
-		for (const auto &id : m_heads) if (!remote.contains(id)) m_pending.insert(id);
-		downloadNext();
+		reconcile();
 	});
+}
+void WebDavWorker::reconcile(void)
+{
+	if (m_probe) {
+		// A connection test verifies write/read/delete, not only a successful login.
+		const QString probe = eventsPath+"probe-"+QString::number(QDateTime::currentMSecsSinceEpoch())+".tmp";
+		request("PUT", probe, "pastes-webdav-test", [this,probe](int code, const QByteArray &) {
+			if (code != 201 && code != 204 && code != 200) { complete(tr("The WebDAV folder is not writable (HTTP %1).").arg(code)); return; }
+			request("GET", probe, {}, [this,probe](int code, const QByteArray &data) {
+				const bool valid = code == 200 && data == "pastes-webdav-test";
+				request("DELETE", probe, {}, [this,valid](int code, const QByteArray &) {
+					complete(valid && (code == 204 || code == 200) ? QString() : tr("The WebDAV read/delete check failed."));
+				});
+			});
+		});
+		return;
+	}
+	m_downloads.clear(); m_cleanup.clear();
+	for (const auto &id : m_remote) {
+		if (!m_records.contains(id)) m_downloads.append(id);
+		else if (SyncContent::expired(m_records[id], QDateTime::currentMSecsSinceEpoch())) m_cleanup.append(id);
+	}
+	// Restore active cached records if a server copy was lost; never mirror
+	// an empty remote folder as local deletion.
+	for (const auto &id : m_heads) if (!m_remote.contains(id)) m_pending.insert(id);
+	downloadNext();
 }
 void WebDavWorker::downloadNext(void)
 {
@@ -312,7 +366,7 @@ void WebDavWorker::downloadNext(void)
 		m_uploads = m_pending.values(); uploadNext(); return;
 	}
 	const QString id = m_downloads.takeLast();
-	request("GET", "Pastes/v1/events/"+id+".json", {}, [this,id](int status, const QByteArray &data) {
+	request("GET", eventsPath+id+".json", {}, [this,id](int status, const QByteArray &data) {
 		if (status == 404) { downloadNext(); return; } // Another device expired this record.
 		if (status != 200) { complete(tr("Could not download a sync record (HTTP %1).").arg(status)); return; }
 		if (SyncContent::digest(data) != id) { complete(tr("The downloaded record failed its integrity check.")); return; }
@@ -396,12 +450,12 @@ void WebDavWorker::uploadNext(void)
 	}
 	const QByteArray data = read(id);
 	if (SyncContent::digest(data) != id) { complete(tr("Could not read an outgoing sync record.")); return; }
-	request("PUT", "Pastes/v1/events/"+id+".json", data, [this,id](int status, const QByteArray &) {
+	request("PUT", eventsPath+id+".json", data, [this,id](int status, const QByteArray &) {
 		if (status != 201 && status != 204 && status != 200 && status != 412) {
 			complete(tr("Could not upload a sync record (HTTP %1).").arg(status)); return;
 		}
 		if (status == 412) {
-			request("GET", "Pastes/v1/events/"+id+".json", {}, [this,id](int code, const QByteArray &data) {
+			request("GET", eventsPath+id+".json", {}, [this,id](int code, const QByteArray &data) {
 				if (code != 200 || SyncContent::digest(data) != id) {
 					complete(tr("The downloaded record failed its integrity check.")); return;
 				}
@@ -422,7 +476,7 @@ void WebDavWorker::cleanupNext(void)
 {
 	if (m_cleanup.isEmpty()) { deliver(); return; }
 	const QString id = m_cleanup.takeLast();
-	request("DELETE", "Pastes/v1/events/" + id + ".json", {},
+	request("DELETE", eventsPath + id + ".json", {},
 		[this, id](int status, const QByteArray &) {
 			if (status != 200 && status != 204 && status != 404) {
 				complete(tr("Could not remove expired sync data (HTTP %1).").arg(status));

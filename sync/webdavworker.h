@@ -41,9 +41,13 @@ signals:
 private:
 	friend class WebDavWorkerTestAccess;
 	using Response = std::function<void(int, const QByteArray &)>;
+	using ResponseWithLink = std::function<void(int, const QByteArray &, const QByteArray &)>;
+	QUrl endpoint(const QString &relative) const;
 	void request(const QByteArray &method, const QString &relative, const QByteArray &body, Response done);
+	void send(const QByteArray &method, const QUrl &url, const QByteArray &body, ResponseWithLink done);
 	void ensureDirectory(int index);
-	void list(bool createIfMissing);
+	void list(const QUrl &url, bool createIfMissing);
+	void reconcile(void);
 	void downloadNext(void);
 	void uploadNext(void);
 	bool prepareRetention(qint64 now);
@@ -71,6 +75,8 @@ private:
 	QStringList m_downloads, m_uploads, m_cleanup;
 	QNetworkAccessManager *m_network = nullptr;
 	QNetworkReply *m_reply = nullptr;
+	QSet<QString> m_pages;
+	int m_listingCount = 0;
 	bool m_running = false;
 	bool m_probe = false;
 	bool m_committedOnly = false;

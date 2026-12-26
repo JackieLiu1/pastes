@@ -46,6 +46,69 @@ void existingAndMissingFolders(void)
 		"Persistent 404 caused a creation loop or was accepted as an empty folder");
 }
 
+void pagedListings(void)
+{
+	DavServer server;
+	QTemporaryDir temp;
+	Client first(server.settings(), temp.path()+"/first");
+	first.capture(textEntry("already uploaded"));
+	first.run();
+	require(first.success, "Could not seed paged listing");
+	for (int i = 0; i < 750; ++i)
+		server.files.insert("/Pastes/v1/events/!ignored-" + QString::number(i), {});
+	server.pageSize = 750;
+	const int before = server.listings;
+	first.run();
+	require(first.success && server.listings == before + 2 && server.puts == 1 && !server.gets,
+		"A cached item beyond the first page was needlessly uploaded or verified");
+	Client second(server.settings(), temp.path()+"/second");
+	server.intercept = [](const QByteArray &method, const QString &path, QByteArray &headers) {
+		if (method != "PROPFIND" || !path.contains("?start=")) return 0;
+		headers = "Retry-After: 120\r\n";
+		return 503;
+	};
+	second.capture(textEntry("pending on second device"));
+	second.run();
+	require(!second.success && second.error.contains("503") && second.deliveries.isEmpty() &&
+			server.puts == 1 && !server.gets && !server.collections,
+		"A failed continuation was processed as a complete listing");
+	server.intercept = {};
+	second.run();
+	bool restored = false;
+	for (const auto &delivery : second.deliveries)
+		if (delivery.content.text == "already uploaded") restored = true;
+	require(second.success && restored && server.gets == 1 && server.puts == 2,
+		"The second device did not restore the record on page two");
+
+	server.pageSize = 0;
+	bool queried = false;
+	server.intercept = [&](const QByteArray &method, const QString &path, QByteArray &headers) {
+		if (method != "PROPFIND") return 0;
+		if (!path.contains('?')) {
+			headers = "Link: <" + server.settings().url.toEncoded() +
+				"Pastes/v1/events?token=a%2Fb%26c>; rel=\"next\"\r\n";
+		} else {
+			queried = path.endsWith("?token=a%2Fb%26c");
+		}
+		return 0;
+	};
+	second.run();
+	require(second.success && queried && server.gets == 1 && server.puts == 2,
+		"An absolute continuation changed the opaque cursor or reprocessed duplicate entries");
+	for (const QByteArray &target : QList<QByteArray>{"http://127.0.0.1:1/Pastes/v1/events/?a",
+			"/elsewhere/?a", "?loop=1"}) {
+		const int start = server.listings;
+		server.intercept = [&](const QByteArray &, const QString &, QByteArray &headers) {
+			headers = "Link: <" + target + ">; rel=\"next\"\r\n";
+			return 0;
+		};
+		first.run();
+		require(!first.success && server.listings == start + (target.startsWith('?') ? 2 : 1) &&
+				server.puts == 2 && server.gets == 1,
+			"Invalid or cyclic continuation was followed or treated as complete");
+	}
+}
+
 void incrementalAndDelete()
 {
 	DavServer server; QTemporaryDir temp;
@@ -687,6 +750,7 @@ int main(int argc, char **argv)
 	qRegisterMetaType<SyncDelivery>();
 	int failures = 0;
 	failures += runTest("only create missing WebDAV folders", existingAndMissingFolders);
+	failures += runTest("complete paged listings before reconciling", pagedListings);
 	failures += runTest("per-item incremental merge and deletion", incrementalAndDelete);
 	failures += runTest("favorite lifetime, unstar expiry and stale-device reconciliation", favoritesSync);
 	failures += runTest("concurrent favorite operations retain newest copy time", concurrentFavoriteMetadata);

@@ -58,8 +58,17 @@ public:
 					else if (method == "PROPFIND") {
 						status = 207;
 						response = "<d:multistatus xmlns:d=\"DAV:\">";
-						for (auto it = files.begin(); it != files.end(); ++it)
-							response += "<d:response><d:href>" + it.key().toUtf8() +
+						auto names = files.keys();
+						if (pageSize > 0) {
+							names.sort();
+							const int offset = path.section("?start=", 1).toInt();
+							if (offset + pageSize < names.size())
+								extraHeaders += "Link: </Pastes/v1/events/?start=" +
+									QByteArray::number(offset + pageSize) + ">; rel=\"next\"\r\n";
+							names = names.mid(offset, pageSize);
+						}
+						for (const auto &name : names)
+							response += "<d:response><d:href>" + name.toUtf8() +
 								"</d:href></d:response>";
 						response += "</d:multistatus>";
 						if (badListing) response = "<html>login required</html>";
@@ -95,7 +104,7 @@ public:
 		return {QUrl(QString("http://127.0.0.1:%1/").arg(serverPort())), "user", true};
 	}
 	QHash<QString, QByteArray> files;
-	int puts = 0, gets = 0, listings = 0, collections = 0;
+	int puts = 0, gets = 0, listings = 0, collections = 0, pageSize = 0;
 	std::function<void(const QByteArray &)> onRequest;
 	std::function<int(const QByteArray &, const QString &, QByteArray &)> intercept;
 	bool failPut = false, corrupt = false, redirect = false, badListing = false;
