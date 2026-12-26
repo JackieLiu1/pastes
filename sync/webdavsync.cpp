@@ -229,6 +229,9 @@ void WebDavSync::configure(void)
 				m_status = success
 					? tr("Connection verified: read, write and delete are available.")
 					: error;
+				const bool pending = m_again || !m_lastSuccess.isValid();
+				schedule(success ? (pending ? 1500 : 30000) : 60000);
+				m_again = false;
 				emit connectionTestFinished(success);
 				emit statusChanged();
 				return;

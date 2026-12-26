@@ -66,6 +66,7 @@ private:
 	QString m_password;
 	QString m_directory;
 	QString m_error;
+	QString m_probeToRemove;
 	QHash<QString, SyncContent::Record> m_records;
 	QHash<QString, QString> m_heads;
 	QHash<QByteArray, QString> m_bindings;

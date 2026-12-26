@@ -141,6 +141,8 @@ void WebDavWorker::configure(const SyncSettings &settings, const QString &passwo
 	const QString &directory, bool committedOnly)
 {
 	stop();
+	if (m_settings.url != settings.url || m_settings.username != settings.username)
+		m_probeToRemove.clear();
 	m_settings = settings; m_password = password; m_directory = directory;
 	m_records.clear(); m_heads.clear(); m_bindings.clear(); m_pending.clear(); m_local.clear(); m_delivered.clear(); m_error.clear();
 	m_committedOnly = committedOnly;
@@ -379,14 +381,24 @@ void WebDavWorker::list(const QUrl &url, bool createIfMissing)
 }
 void WebDavWorker::reconcile(void)
 {
+	// A failed probe read can impose a cooldown. Defer removal of our own
+	// test file until the next successful listing of this same account.
+	if (!m_probeToRemove.isEmpty()) {
+		const QString probe = m_probeToRemove;
+		m_probeToRemove.clear();
+		request("DELETE", probe, {}, [this](int, const QByteArray &) { reconcile(); });
+		return;
+	}
 	if (m_probe) {
 		// A connection test verifies write/read/delete, not only a successful login.
 		const QString probe = eventsPath+"probe-"+QString::number(QDateTime::currentMSecsSinceEpoch())+".tmp";
 		request("PUT", probe, "pastes-webdav-test", [this,probe](int code, const QByteArray &) {
 			if (code != 201 && code != 204 && code != 200) { complete(tr("The WebDAV folder is not writable (HTTP %1).").arg(code)); return; }
+			m_probeToRemove = probe;
 			request("GET", probe, {}, [this,probe](int code, const QByteArray &data) {
 				const bool valid = code == 200 && data == "pastes-webdav-test";
 				request("DELETE", probe, {}, [this,valid](int code, const QByteArray &) {
+					m_probeToRemove.clear();
 					complete(valid && (code == 204 || code == 200) ? QString() : tr("The WebDAV read/delete check failed."));
 				});
 			});

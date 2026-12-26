@@ -110,6 +110,24 @@ void pagedListings(void)
 	}
 }
 
+void interruptedProbe(void)
+{
+	DavServer server;
+	QTemporaryDir temp;
+	Client client(server.settings(), temp.path());
+	server.intercept = [](const QByteArray &method, const QString &, QByteArray &headers) {
+		if (method != "GET") return 0;
+		headers = "Retry-After: 90\r\n";
+		return 503;
+	};
+	client.run(true);
+	require(!client.success && client.error.contains("503") && server.gets == 1 &&
+			server.files.size() == 1, "Connection test ignored the server's retry interval");
+	server.intercept = {};
+	client.run();
+	require(client.success && server.files.isEmpty(), "A failed probe left its test file after recovery");
+}
+
 void transientReads(void)
 {
 	DavServer server;
@@ -774,6 +792,7 @@ int main(int argc, char **argv)
 	failures += runTest("only create missing WebDAV folders", existingAndMissingFolders);
 	failures += runTest("complete paged listings before reconciling", pagedListings);
 	failures += runTest("retry temporary WebDAV reads once", transientReads);
+	failures += runTest("recover temporary file after interrupted probe", interruptedProbe);
 	failures += runTest("per-item incremental merge and deletion", incrementalAndDelete);
 	failures += runTest("favorite lifetime, unstar expiry and stale-device reconciliation", favoritesSync);
 	failures += runTest("concurrent favorite operations retain newest copy time", concurrentFavoriteMetadata);

@@ -112,10 +112,11 @@ void serviceBackoff(void)
 			"Retry-After: Sun, 06 Nov 1994 08:53:37 GMT\r\n";
 		return 429;
 	};
-	run(service);
+	service.testConnection();
+	waitUntil([&] { return !service.busy(); });
 	require(service.status().contains("429") && !service.lastSuccess().isValid() &&
 			other.listings == 1 && WebDavSyncTestAccess::nextSync(service) > 235000,
-		"Account change leaked a deadline or ignored a server-relative HTTP date");
+		"Account change leaked a deadline or the probe ignored a server-relative HTTP date");
 }
 
 void switchDuringRetry(void)
