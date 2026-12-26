@@ -150,6 +150,52 @@ void switchDuringRetry(void)
 		"A delayed request crossed accounts or retried before the server's deadline");
 }
 
+void uncertainUpload(void)
+{
+	DavServer server;
+	QTemporaryDir directory;
+	preferences(directory.path()+"/preferences");
+	MemorySecrets secrets;
+	const auto path = directory.filePath("history.db");
+	Database repository(path);
+	HistoryService history(repository);
+	WebDavSync service(history, secrets, directory.path()+"/cache");
+	load(history);
+	save(service, server.settings());
+	history.record(textEntry("stored before 503"));
+	server.failAfterPut = true;
+	run(service);
+	require(!service.lastSuccess().isValid() && service.status().contains("503") &&
+			server.puts == 1 && server.files.size() == 1 &&
+			sql(path, "select count(*) from sync_sent") == 0 &&
+			WebDavSyncTestAccess::nextSync(service) > 55000,
+		"An uncertain upload was replayed, acknowledged or reported as successful");
+	server.failAfterPut = false;
+	server.intercept = [](const QByteArray &method, const QString &, QByteArray &) {
+		return method == "GET" ? 503 : 0;
+	};
+	run(service);
+	require(service.status().contains("503") && server.gets == 2 && server.puts == 1 &&
+			sql(path, "select count(*) from sync_sent") == 0 &&
+			WebDavSyncTestAccess::nextSync(service) > 115000,
+		"Failed verification lost its HTTP error, repeated the PUT or failed to extend backoff");
+	server.intercept = {};
+	server.corrupt = true;
+	run(service);
+	require(!service.lastSuccess().isValid() && sql(path, "select count(*) from sync_sent") == 0,
+		"The filename alone was trusted as an acknowledgement");
+	server.corrupt = false;
+	run(service);
+	require(service.lastSuccess().isValid() && server.puts == 1 && server.gets == 4 &&
+			sql(path, "select count(*) from sync_sent") == 1 &&
+			WebDavSyncTestAccess::nextSync(service) <= 30000,
+		"The verified upload did not settle without a duplicate PUT");
+	service.testConnection();
+	waitUntil([&] { return !service.busy(); });
+	require(WebDavSyncTestAccess::nextSync(service) > 0 && server.files.size() == 1,
+		"Testing the connection stopped automatic sync or left its temporary file");
+}
+
 void databaseThenWire()
 {
 	QTemporaryDir directory;
@@ -1108,6 +1154,7 @@ int main(int argc, char **argv)
 	int failures = 0;
 	failures += runTest("server backoff protects sync and connection tests", serviceBackoff);
 	failures += runTest("account switch cancels a delayed retry", switchDuringRetry);
+	failures += runTest("uncertain PUT requires verified bytes before SQL acknowledgement", uncertainUpload);
 	failures += runTest("database to wire preserves milliseconds and provenance", databaseThenWire);
 	failures += runTest("empty-history account switch", accountSwitchEmptyHistory);
 	failures += runTest("local cache recovers missing SQL history", localCacheWithoutProjection);

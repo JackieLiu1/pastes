@@ -314,8 +314,10 @@ void WebDavWorker::send(const QByteArray &method, const QUrl &url, const QByteAr
 					});
 				return;
 			}
-			const QString message = tr("WebDAV is temporarily unavailable (%1, HTTP %2).")
-				.arg(QString::fromLatin1(method)).arg(status);
+			const QString message = method == "PUT" && !m_probe
+				? tr("WebDAV upload not confirmed (HTTP %1).").arg(status)
+				: tr("WebDAV is temporarily unavailable (%1, HTTP %2).")
+					.arg(QString::fromLatin1(method)).arg(status);
 			complete(message, delay);
 			return;
 		}
@@ -506,27 +508,33 @@ void WebDavWorker::uploadNext(void)
 	}
 	const QByteArray data = read(id);
 	if (SyncContent::digest(data) != id) { complete(tr("Could not read an outgoing sync record.")); return; }
+	// A previous PUT may have committed despite an error response. Verify
+	// listed records directly instead of retransmitting the whole body.
+	if (m_remote.contains(id)) { verifyUpload(id); return; }
 	request("PUT", eventsPath+id+".json", data, [this,id](int status, const QByteArray &) {
 		if (status != 201 && status != 204 && status != 200 && status != 412) {
 			complete(tr("Could not upload a sync record (HTTP %1).").arg(status)); return;
 		}
-		if (status == 412) {
-			request("GET", eventsPath+id+".json", {}, [this,id](int code, const QByteArray &data) {
-				if (code != 200 || SyncContent::digest(data) != id) {
-					complete(tr("The downloaded record failed its integrity check.")); return;
-				}
-				m_pending.remove(id);
-				m_remote.insert(id);
-				emit uploaded(id);
-				uploadNext();
-			});
-			return;
-		}
-		m_pending.remove(id);
-		m_remote.insert(id);
-		emit uploaded(id);
-		uploadNext();
+		if (status == 412) { verifyUpload(id); return; }
+		confirmUpload(id);
 	});
+}
+void WebDavWorker::verifyUpload(const QString &id)
+{
+	request("GET", eventsPath+id+".json", {}, [this,id](int status, const QByteArray &data) {
+		if (status != 200) { complete(tr("Could not download a sync record (HTTP %1).").arg(status)); return; }
+		if (SyncContent::digest(data) != id) {
+			complete(tr("The downloaded record failed its integrity check.")); return;
+		}
+		confirmUpload(id);
+	});
+}
+void WebDavWorker::confirmUpload(const QString &id)
+{
+	m_pending.remove(id);
+	m_remote.insert(id);
+	emit uploaded(id);
+	uploadNext();
 }
 void WebDavWorker::cleanupNext(void)
 {

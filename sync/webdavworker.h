@@ -51,6 +51,8 @@ private:
 	void reconcile(void);
 	void downloadNext(void);
 	void uploadNext(void);
+	void verifyUpload(const QString &id);
+	void confirmUpload(const QString &id);
 	bool prepareRetention(qint64 now);
 	void cleanupNext(void);
 	void deliver(void);

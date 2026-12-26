@@ -85,7 +85,7 @@ public:
 							status = 412;
 						else {
 							files[path] = body;
-							status = 201;
+							status = failAfterPut ? 503 : 201;
 						}
 					} else if (method == "DELETE") {
 						status = files.remove(path) ? 204 : 404;
@@ -107,7 +107,7 @@ public:
 	int puts = 0, gets = 0, listings = 0, collections = 0, pageSize = 0;
 	std::function<void(const QByteArray &)> onRequest;
 	std::function<int(const QByteArray &, const QString &, QByteArray &)> intercept;
-	bool failPut = false, corrupt = false, redirect = false, badListing = false;
+	bool failPut = false, failAfterPut = false, corrupt = false, redirect = false, badListing = false;
 };
 class Client final : public QObject
 {

@@ -987,7 +987,7 @@ Then quit and reopen Pastes.</source>
     </message>
     <message>
         <location filename="sync/webdavworker.cpp" line="173"/>
-        <location filename="sync/webdavworker.cpp" line="361"/>
+        <location filename="sync/webdavworker.cpp" line="363"/>
         <source>The sync history exceeds the record limit.</source>
         <translation>同步记录数量超过上限。</translation>
     </message>
@@ -1032,58 +1032,64 @@ Then quit and reopen Pastes.</source>
         <translation>访问被拒绝，请检查账号、密码和目录权限。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="317"/>
+        <location filename="sync/webdavworker.cpp" line="318"/>
+        <source>WebDAV upload not confirmed (HTTP %1).</source>
+        <translation>WebDAV 上传结果尚未确认（HTTP %1）。</translation>
+    </message>
+    <message>
+        <location filename="sync/webdavworker.cpp" line="319"/>
         <source>WebDAV is temporarily unavailable (%1, HTTP %2).</source>
         <translation>WebDAV 服务暂时不可用（%1，HTTP %2）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="341"/>
+        <location filename="sync/webdavworker.cpp" line="343"/>
         <source>Could not create the sync folder (HTTP %1).</source>
         <translation>无法创建同步目录（HTTP %1）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="351"/>
+        <location filename="sync/webdavworker.cpp" line="353"/>
         <source>The address is not a readable WebDAV folder (HTTP %1).</source>
         <translation>此地址不是可读取的 WebDAV 目录（HTTP %1）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="371"/>
+        <location filename="sync/webdavworker.cpp" line="373"/>
         <source>The server returned an invalid WebDAV listing.</source>
         <translation>服务器返回的 WebDAV 目录列表无效。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="396"/>
+        <location filename="sync/webdavworker.cpp" line="398"/>
         <source>The WebDAV folder is not writable (HTTP %1).</source>
         <translation>WebDAV 目录不可写入（HTTP %1）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="402"/>
+        <location filename="sync/webdavworker.cpp" line="404"/>
         <source>The WebDAV read/delete check failed.</source>
         <translation>WebDAV 读取或删除检查失败。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="427"/>
+        <location filename="sync/webdavworker.cpp" line="429"/>
+        <location filename="sync/webdavworker.cpp" line="525"/>
         <source>Could not download a sync record (HTTP %1).</source>
         <translation>无法下载同步记录（HTTP %1）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="428"/>
-        <location filename="sync/webdavworker.cpp" line="516"/>
+        <location filename="sync/webdavworker.cpp" line="430"/>
+        <location filename="sync/webdavworker.cpp" line="527"/>
         <source>The downloaded record failed its integrity check.</source>
         <translation>下载的记录未通过完整性校验。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="508"/>
+        <location filename="sync/webdavworker.cpp" line="510"/>
         <source>Could not read an outgoing sync record.</source>
         <translation>无法读取待上传的同步记录。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="511"/>
+        <location filename="sync/webdavworker.cpp" line="516"/>
         <source>Could not upload a sync record (HTTP %1).</source>
         <translation>无法上传同步记录（HTTP %1）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="538"/>
+        <location filename="sync/webdavworker.cpp" line="546"/>
         <source>Could not remove expired sync data (HTTP %1).</source>
         <translation>无法清理过期同步数据（HTTP %1）。</translation>
     </message>
