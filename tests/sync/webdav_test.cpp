@@ -33,16 +33,17 @@ void existingAndMissingFolders(void)
 	server.intercept = [&](const QByteArray &method, const QString &, QByteArray &) {
 		if (method == "PROPFIND" && !server.collections) return 404;
 		if (method == "MKCOL" && server.collections == 1) return 405;
+		if (method == "MKCOL" && server.collections == 2) return 503;
 		return 0;
 	};
 	client.run();
-	require(client.success && server.collections == 3 && server.listings == 3,
-		"Missing collection was not created and listed");
+	require(client.success && server.collections == 4 && server.listings == 3,
+		"Missing collection did not recover after a temporary MKCOL failure");
 	server.intercept = [](const QByteArray &method, const QString &, QByteArray &) {
 		return method == "PROPFIND" ? 404 : 0;
 	};
 	client.run();
-	require(!client.success && server.collections == 6 && server.listings == 5,
+	require(!client.success && server.collections == 7 && server.listings == 5,
 		"Persistent 404 caused a creation loop or was accepted as an empty folder");
 }
 
@@ -107,6 +108,27 @@ void pagedListings(void)
 				server.puts == 2 && server.gets == 1,
 			"Invalid or cyclic continuation was followed or treated as complete");
 	}
+}
+
+void transientReads(void)
+{
+	DavServer server;
+	QTemporaryDir temp;
+	Client first(server.settings(), temp.path()+"/a"), second(server.settings(), temp.path()+"/b");
+	first.capture(textEntry("retry once"));
+	first.run();
+	require(first.success, "Could not seed transient read test");
+	server.intercept = [&](const QByteArray &method, const QString &, QByteArray &) {
+		return method == "GET" && server.gets == 1 ? 503 : 0;
+	};
+	second.run();
+	require(second.success && second.deliveries.size() == 1 && server.gets == 2 && server.puts == 1,
+		"A transient download failure restarted the entire run or lost the item");
+	const int previous = server.listings;
+	server.intercept = [](const QByteArray &, const QString &, QByteArray &) { return 503; };
+	second.run();
+	require(!second.success && second.error.contains("503") && server.listings == previous + 2,
+		"Persistent 503 did not stop after one listing retry");
 }
 
 void incrementalAndDelete()
@@ -751,6 +773,7 @@ int main(int argc, char **argv)
 	int failures = 0;
 	failures += runTest("only create missing WebDAV folders", existingAndMissingFolders);
 	failures += runTest("complete paged listings before reconciling", pagedListings);
+	failures += runTest("retry temporary WebDAV reads once", transientReads);
 	failures += runTest("per-item incremental merge and deletion", incrementalAndDelete);
 	failures += runTest("favorite lifetime, unstar expiry and stale-device reconciliation", favoritesSync);
 	failures += runTest("concurrent favorite operations retain newest copy time", concurrentFavoriteMetadata);

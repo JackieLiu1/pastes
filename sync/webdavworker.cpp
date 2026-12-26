@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QXmlStreamReader>
 #include <algorithm>
+#include <limits>
 
 namespace {
 // Bump this whenever full content validation or identity rules change. The
@@ -21,6 +22,28 @@ namespace {
 // new or changed documents still go through the full parser.
 constexpr int cacheValidationVersion = 1;
 const QString eventsPath = QStringLiteral("Pastes/v1/events/");
+
+QDateTime httpDate(QByteArray value)
+{
+	value = value.trimmed();
+	if (value.endsWith(" GMT")) value = value.chopped(3) + "+0000";
+	return QDateTime::fromString(QString::fromLatin1(value), Qt::RFC2822Date);
+}
+
+int retryAfterMs(const QNetworkReply &reply)
+{
+	const auto value = reply.rawHeader("Retry-After").trimmed();
+	if (value.isEmpty()) return 0;
+	constexpr qint64 maximum = std::numeric_limits<int>::max();
+	bool numeric = false;
+	const auto seconds = value.toLongLong(&numeric);
+	if (numeric) return int(std::clamp<qint64>(seconds, 0, maximum / 1000) * 1000);
+	const auto deadline = httpDate(value);
+	if (!deadline.isValid()) return 0;
+	auto now = httpDate(reply.rawHeader("Date"));
+	if (!now.isValid()) now = QDateTime::currentDateTimeUtc();
+	return int(std::clamp<qint64>(now.msecsTo(deadline), 0, maximum));
+}
 
 // Nutstore returns a Link header on partial PROPFIND responses. Only the
 // query may change: never send the account credentials to a different URL.
@@ -73,6 +96,7 @@ bool writeFile(const QString &path, const QByteArray &bytes, QString &error)
 
 void WebDavWorker::stop(void)
 {
+	++m_generation;
 	m_running = false;
 	if (m_reply) { m_reply->disconnect(this); m_reply->abort(); m_reply->deleteLater(); m_reply = nullptr; }
 }
@@ -265,7 +289,7 @@ void WebDavWorker::send(const QByteArray &method, const QUrl &url, const QByteAr
 		data->append(reply->readAll());
 		if (data->size() > SyncContent::maxDocumentBytes) reply->abort();
 	});
-	connect(reply, &QNetworkReply::finished, this, [this,reply,data,done] {
+	connect(reply, &QNetworkReply::finished, this, [this,reply,data,done,method,url,body] {
 		data->append(reply->readAll());
 		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 		m_reply = nullptr; reply->deleteLater();
@@ -274,6 +298,25 @@ void WebDavWorker::send(const QByteArray &method, const QUrl &url, const QByteAr
 		if (!status) { complete(tr("Connection failed. Check the address, certificate and network.")); return; }
 		if (status >= 300 && status < 400) { complete(tr("The server redirected the request. Enter its final WebDAV address.")); return; }
 		if (status == 401 || status == 403) { complete(tr("Access denied. Check the account, password and folder permissions.")); return; }
+		if (status == 408 || status == 429 || status == 500 || status == 502 ||
+			status == 503 || status == 504) {
+			const int delay = retryAfterMs(*reply);
+			// One short retry per run. MKCOL is idempotent and a 405 is
+			// checked by listing the folder. Never replay PUT or DELETE here.
+			if (!m_retried && (method == "GET" || method == "PROPFIND" || method == "MKCOL") &&
+				delay <= 5000 && (status != 429 || delay > 0)) {
+				m_retried = true;
+				QTimer::singleShot(qMax(1000, delay), Qt::PreciseTimer, this,
+					[this, generation = m_generation, method, url, body, done] {
+						if (generation == m_generation && m_running) send(method, url, body, done);
+					});
+				return;
+			}
+			const QString message = tr("WebDAV is temporarily unavailable (%1, HTTP %2).")
+				.arg(QString::fromLatin1(method)).arg(status);
+			complete(message, delay);
+			return;
+		}
 		done(status, *data, reply->rawHeader("Link"));
 	});
 }
@@ -282,6 +325,7 @@ void WebDavWorker::run(bool probe)
 	if (m_running) return;
 	m_running = true; m_probe = probe;
 	if (!m_error.isEmpty()) { complete(m_error); return; }
+	m_retried = false;
 	m_remote.clear();
 	m_pages.clear();
 	m_listingCount = 0;
@@ -529,7 +573,7 @@ void WebDavWorker::deliver(void)
 		it = m_heads.contains(it.value()) ? ++it : m_bindings.erase(it);
 	complete();
 }
-void WebDavWorker::complete(const QString &error)
+void WebDavWorker::complete(const QString &error, int retryAfterMs)
 {
 	// Persist upload progress once per run, including partial failures. If
 	// interrupted before this write, old pending IDs are safe to retry with
@@ -537,5 +581,5 @@ void WebDavWorker::complete(const QString &error)
 	QString result = error;
 	if (!m_probe && m_error.isEmpty() && !persistIndex()) result = m_error;
 	m_running = false;
-	emit finished(result, result.isEmpty(), m_probe);
+	emit finished(result, result.isEmpty(), m_probe, retryAfterMs);
 }

@@ -2,6 +2,7 @@
 #include "tests/core/entryfixtures.h"
 #include "storage/database.h"
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QSqlDatabase>
@@ -14,6 +15,7 @@ class WebDavSyncTestAccess
 {
 public:
 	static WebDavWorker *worker(WebDavSync &service) { return service.m_worker; }
+	static int nextSync(const WebDavSync &service) { return service.m_timer.remainingTime(); }
 };
 
 namespace
@@ -72,6 +74,81 @@ qint64 sql(const QString &path, const QString &statement)
 	QSqlDatabase::removeDatabase(name);
 	return result;
 }
+void serviceBackoff(void)
+{
+	DavServer server, other;
+	QTemporaryDir directory;
+	preferences(directory.path()+"/preferences");
+	MemorySecrets secrets;
+	Database repository(directory.filePath("history.db"));
+	HistoryService history(repository);
+	WebDavSync service(history, secrets, directory.path()+"/cache");
+	load(history);
+	save(service, server.settings());
+	run(service);
+	const auto previous = service.lastSuccess();
+	const int before = server.listings;
+	require(previous.isValid(), "Initial sync failed");
+	server.intercept = [](const QByteArray &, const QString &, QByteArray &headers) {
+		headers = "Retry-After: 180\r\n";
+		return 503;
+	};
+	run(service);
+	require(service.lastSuccess() == previous && service.status().contains("503") &&
+			server.listings == before + 1 && WebDavSyncTestAccess::nextSync(service) > 175000,
+		"A long Retry-After caused immediate retries or overwrote the last success");
+	history.record(textEntry("copy during cooldown"));
+	waitUntil([&] { return !history.hasInFlightWrites(); });
+	require(WebDavSyncTestAccess::nextSync(service) > 175000 && read(repository).size() == 1,
+		"A new durable copy shortened backoff or failed to commit locally");
+	service.testConnection();
+	run(service);
+	require(!service.busy() && server.listings == before + 1 && !server.puts,
+		"Manual actions ignored a server-requested cooldown");
+
+	save(service, other.settings());
+	other.intercept = [](const QByteArray &, const QString &, QByteArray &headers) {
+		headers = "Date: Sun, 06 Nov 1994 08:49:37 GMT\r\n"
+			"Retry-After: Sun, 06 Nov 1994 08:53:37 GMT\r\n";
+		return 429;
+	};
+	run(service);
+	require(service.status().contains("429") && !service.lastSuccess().isValid() &&
+			other.listings == 1 && WebDavSyncTestAccess::nextSync(service) > 235000,
+		"Account change leaked a deadline or ignored a server-relative HTTP date");
+}
+
+void switchDuringRetry(void)
+{
+	DavServer first, second;
+	QTemporaryDir directory;
+	preferences(directory.path()+"/preferences");
+	MemorySecrets secrets;
+	Database repository(directory.filePath("history.db"));
+	HistoryService history(repository);
+	WebDavSync service(history, secrets, directory.path()+"/cache");
+	load(history);
+	save(service, first.settings());
+	first.intercept = [](const QByteArray &, const QString &, QByteArray &) { return 503; };
+	service.synchronize();
+	waitUntil([&] { return first.listings == 1; });
+	QElapsedTimer elapsed;
+	elapsed.start();
+	waitUntil([&] { return elapsed.elapsed() >= 100; });
+	require(service.busy(), "Worker did not enter the short retry delay");
+	save(service, second.settings());
+	second.intercept = [&](const QByteArray &, const QString &, QByteArray &headers) {
+		if (second.listings != 1) return 0;
+		headers = "Retry-After: 2\r\n";
+		return 429;
+	};
+	elapsed.restart();
+	run(service);
+	require(first.listings == 1 && second.listings == 2 && service.lastSuccess().isValid() &&
+			elapsed.elapsed() >= 2000,
+		"A delayed request crossed accounts or retried before the server's deadline");
+}
+
 void databaseThenWire()
 {
 	QTemporaryDir directory;
@@ -1028,6 +1105,8 @@ int main(int argc, char **argv)
 			runTest("color image replacement reuses a temporary path", [] { colorImageReplacementAcrossLayers(true); }) |
 			runTest("stale image replacement rolls back", staleColorReplacementRollsBack);
 	int failures = 0;
+	failures += runTest("server backoff protects sync and connection tests", serviceBackoff);
+	failures += runTest("account switch cancels a delayed retry", switchDuringRetry);
 	failures += runTest("database to wire preserves milliseconds and provenance", databaseThenWire);
 	failures += runTest("empty-history account switch", accountSwitchEmptyHistory);
 	failures += runTest("local cache recovers missing SQL history", localCacheWithoutProjection);

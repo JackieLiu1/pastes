@@ -34,7 +34,8 @@ signals:
 	void cachedIdsReady(quint64 token, QSet<QString> ids);
 	void uploaded(QString id);
 	void delivered(const SyncDelivery &delivery);
-	void finished(const QString &message, bool success, bool probe);
+	// -1 means no backoff, 0 means a transient error without a server delay.
+	void finished(const QString &message, bool success, bool probe, int retryAfterMs);
 	void warning(const QString &message);
 	void cacheWriteFailed(void);
 
@@ -53,7 +54,7 @@ private:
 	bool prepareRetention(qint64 now);
 	void cleanupNext(void);
 	void deliver(void);
-	void complete(const QString &error = {});
+	void complete(const QString &error = {}, int retryAfterMs = -1);
 	bool persistIndex(void);
 	bool store(const QByteArray &bytes, bool pending);
 	QByteArray read(const QString &id);
@@ -75,6 +76,8 @@ private:
 	QStringList m_downloads, m_uploads, m_cleanup;
 	QNetworkAccessManager *m_network = nullptr;
 	QNetworkReply *m_reply = nullptr;
+	quint64 m_generation = 0;
+	bool m_retried = false;
 	QSet<QString> m_pages;
 	int m_listingCount = 0;
 	bool m_running = false;

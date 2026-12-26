@@ -897,63 +897,73 @@ Then quit and reopen Pastes.</source>
     <name>WebDavSync</name>
     <message>
         <location filename="sync/webdavsync.cpp" line="17"/>
-        <location filename="sync/webdavsync.cpp" line="158"/>
+        <location filename="sync/webdavsync.cpp" line="162"/>
         <source>Sync is off.</source>
         <translation>同步已关闭。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="82"/>
-        <location filename="sync/webdavsync.cpp" line="310"/>
+        <location filename="sync/webdavsync.cpp" line="83"/>
+        <location filename="sync/webdavsync.cpp" line="341"/>
         <source>Could not save synchronized history.</source>
         <translation>无法保存同步的历史记录。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="119"/>
+        <location filename="sync/webdavsync.cpp" line="120"/>
         <source>Enter an HTTPS WebDAV folder address without embedded credentials or query parameters.</source>
         <translation>请输入 HTTPS WebDAV 目录地址，地址中不要包含账号、密码或查询参数。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="122"/>
+        <location filename="sync/webdavsync.cpp" line="123"/>
         <source>The account name contains unsupported characters.</source>
         <translation>账号含有不支持的字符。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="153"/>
+        <location filename="sync/webdavsync.cpp" line="154"/>
         <source>Could not save sync settings.</source>
         <translation>无法保存同步设置。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="158"/>
+        <location filename="sync/webdavsync.cpp" line="162"/>
         <source>Ready to sync.</source>
         <translation>已就绪，可以同步。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="213"/>
+        <location filename="sync/webdavsync.cpp" line="224"/>
+        <source>%1 Automatic retry at %2.</source>
+        <translation>%1 将于 %2 自动重试。</translation>
+    </message>
+    <message>
+        <location filename="sync/webdavsync.cpp" line="230"/>
         <source>Connection verified: read, write and delete are available.</source>
         <translation>连接成功，读取、写入和删除均可用。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="307"/>
+        <location filename="sync/webdavsync.cpp" line="288"/>
+        <source>The WebDAV server requested a wait of %1 more seconds.</source>
+        <translation>WebDAV 服务器要求再等待 %1 秒，请稍后重试。</translation>
+    </message>
+    <message>
+        <location filename="sync/webdavsync.cpp" line="338"/>
         <source>Up to date.</source>
         <translation>已同步至最新。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="308"/>
+        <location filename="sync/webdavsync.cpp" line="339"/>
         <source>Sync finished with skipped items: %1</source>
         <translation>同步完成，部分条目已跳过：%1</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="260"/>
+        <location filename="sync/webdavsync.cpp" line="284"/>
         <source>Enable sync to share your clipboard history.</source>
         <translation>请先开启同步，再同步剪贴板历史。</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="276"/>
+        <location filename="sync/webdavsync.cpp" line="307"/>
         <source>Testing connection…</source>
         <translation>正在测试连接…</translation>
     </message>
     <message>
-        <location filename="sync/webdavsync.cpp" line="276"/>
+        <location filename="sync/webdavsync.cpp" line="307"/>
         <source>Syncing items…</source>
         <translation>正在逐条同步…</translation>
     </message>
@@ -961,114 +971,119 @@ Then quit and reopen Pastes.</source>
 <context>
     <name>WebDavWorker</name>
     <message>
-        <location filename="sync/webdavworker.cpp" line="67"/>
+        <location filename="sync/webdavworker.cpp" line="152"/>
         <source>Could not create the local sync cache.</source>
         <translation>无法创建本地同步缓存。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="70"/>
+        <location filename="sync/webdavworker.cpp" line="155"/>
         <source>Could not read the local sync index.</source>
         <translation>无法读取本地同步索引。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="73"/>
+        <location filename="sync/webdavworker.cpp" line="159"/>
         <source>The local sync index is damaged.</source>
         <translation>本地同步索引损坏。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="82"/>
-        <location filename="sync/webdavworker.cpp" line="204"/>
+        <location filename="sync/webdavworker.cpp" line="171"/>
+        <location filename="sync/webdavworker.cpp" line="359"/>
         <source>The sync history exceeds the record limit.</source>
         <translation>同步记录数量超过上限。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="88"/>
+        <location filename="sync/webdavworker.cpp" line="181"/>
         <source>The local sync cache is damaged.</source>
         <translation>本地同步缓存损坏。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="102"/>
+        <location filename="sync/webdavworker.cpp" line="218"/>
         <source>Could not save the local sync index.</source>
         <translation>无法保存本地同步索引。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="110"/>
+        <location filename="sync/webdavworker.cpp" line="228"/>
         <source>Could not save a sync record.</source>
         <translation>无法保存同步记录。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="128"/>
+        <location filename="sync/webdavworker.cpp" line="249"/>
         <source>Could not read a committed sync record.</source>
         <translation>无法读取已保存的同步记录。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="164"/>
+        <location filename="sync/webdavworker.cpp" line="297"/>
         <source>The server response exceeds the size limit.</source>
         <translation>服务器响应超过大小限制。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="165"/>
+        <location filename="sync/webdavworker.cpp" line="298"/>
         <source>Connection failed. Check the address, certificate and network.</source>
         <translation>连接失败，请检查地址、证书和网络。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="166"/>
+        <location filename="sync/webdavworker.cpp" line="299"/>
         <source>The server redirected the request. Enter its final WebDAV address.</source>
         <translation>服务器重定向了请求，请填写最终的 WebDAV 地址。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="167"/>
+        <location filename="sync/webdavworker.cpp" line="300"/>
         <source>Access denied. Check the account, password and folder permissions.</source>
         <translation>访问被拒绝，请检查账号、密码和目录权限。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="184"/>
+        <location filename="sync/webdavworker.cpp" line="315"/>
+        <source>WebDAV is temporarily unavailable (%1, HTTP %2).</source>
+        <translation>WebDAV 服务暂时不可用（%1，HTTP %2）。</translation>
+    </message>
+    <message>
+        <location filename="sync/webdavworker.cpp" line="339"/>
         <source>Could not create the sync folder (HTTP %1).</source>
         <translation>无法创建同步目录（HTTP %1）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="193"/>
+        <location filename="sync/webdavworker.cpp" line="349"/>
         <source>The address is not a readable WebDAV folder (HTTP %1).</source>
         <translation>此地址不是可读取的 WebDAV 目录（HTTP %1）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="212"/>
+        <location filename="sync/webdavworker.cpp" line="369"/>
         <source>The server returned an invalid WebDAV listing.</source>
         <translation>服务器返回的 WebDAV 目录列表无效。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="217"/>
+        <location filename="sync/webdavworker.cpp" line="386"/>
         <source>The WebDAV folder is not writable (HTTP %1).</source>
         <translation>WebDAV 目录不可写入（HTTP %1）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="221"/>
+        <location filename="sync/webdavworker.cpp" line="390"/>
         <source>The WebDAV read/delete check failed.</source>
         <translation>WebDAV 读取或删除检查失败。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="248"/>
+        <location filename="sync/webdavworker.cpp" line="415"/>
         <source>Could not download a sync record (HTTP %1).</source>
         <translation>无法下载同步记录（HTTP %1）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="249"/>
-        <location filename="sync/webdavworker.cpp" line="325"/>
+        <location filename="sync/webdavworker.cpp" line="416"/>
+        <location filename="sync/webdavworker.cpp" line="504"/>
         <source>The downloaded record failed its integrity check.</source>
         <translation>下载的记录未通过完整性校验。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="317"/>
+        <location filename="sync/webdavworker.cpp" line="496"/>
         <source>Could not read an outgoing sync record.</source>
         <translation>无法读取待上传的同步记录。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="320"/>
+        <location filename="sync/webdavworker.cpp" line="499"/>
         <source>Could not upload a sync record (HTTP %1).</source>
         <translation>无法上传同步记录（HTTP %1）。</translation>
     </message>
     <message>
-        <location filename="sync/webdavworker.cpp" line="349"/>
+        <location filename="sync/webdavworker.cpp" line="526"/>
         <source>Could not remove expired sync data (HTTP %1).</source>
         <translation>无法清理过期同步数据（HTTP %1）。</translation>
     </message>

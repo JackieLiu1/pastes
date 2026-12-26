@@ -16,6 +16,7 @@ WebDavSync::WebDavSync(HistoryService &history, SecretStore &secrets, const QStr
 	m_lastSuccess = preferences.value("sync/lastSuccess").toDateTime();
 	m_status = tr("Sync is off.");
 	m_timer.setSingleShot(true);
+	m_timer.setTimerType(Qt::PreciseTimer);
 	connect(&m_timer, &QTimer::timeout, this, &WebDavSync::synchronize);
 	connect(&history, &HistoryService::loaded, this, [this] {
 		m_ready = true;
@@ -29,7 +30,7 @@ WebDavSync::WebDavSync(HistoryService &history, SecretStore &secrets, const QStr
 		}
 		// Keep deletion markers durable even while network sync is switched off.
 		configure();
-		if (m_settings.enabled) { bootstrap(); m_timer.start(2000); }
+		if (m_settings.enabled) { bootstrap(); schedule(2000); }
 	});
 	connect(&history, &HistoryService::syncWarning, this, [this](const QString &message) {
 		m_warning = message;
@@ -152,9 +153,12 @@ bool WebDavSync::save(const SyncSettings &input, const QString &password, QStrin
 	preferences.sync();
 	if (preferences.status() != QSettings::NoError) { *error = tr("Could not save sync settings."); return false; }
 	m_settings = settings; m_password = secret; m_credentialsLoaded = credentialsLoaded;
-	if (!sameAccount) m_lastSuccess = {};
+	if (!sameAccount) {
+		m_lastSuccess = {};
+		resetBackoff();
+	}
 	configure();
-	if (m_settings.enabled && m_ready) { bootstrap(); m_timer.start(2000); }
+	if (m_settings.enabled && m_ready) { bootstrap(); schedule(2000); }
 	m_status = m_settings.enabled ? tr("Ready to sync.") : tr("Sync is off.");
 	emit statusChanged();
 	return true;
@@ -205,8 +209,21 @@ void WebDavSync::configure(void)
 			delivery.content);
 	});
 	connect(m_worker, &WebDavWorker::finished, this,
-		[this, epoch](const QString &error, bool success, bool probe) {
+		[this, epoch](QString error, bool success, bool probe, int retryAfterMs) {
 			if (epoch != m_epoch) return;
+			if (success) {
+				resetBackoff();
+			} else if (retryAfterMs >= 0) {
+				// The server's minimum applies to manual requests too. Without
+				// a Retry-After the user can still initiate an earlier retry.
+				m_serverWait.setRemainingTime(retryAfterMs, Qt::PreciseTimer);
+				m_backoffMs = qBound(60000, m_backoffMs * 2, 900000);
+				const int delay = qMax(m_backoffMs, retryAfterMs);
+				m_autoWait.setRemainingTime(delay, Qt::PreciseTimer);
+				if (m_settings.enabled)
+					error = tr("%1 Automatic retry at %2.").arg(error,
+						QDateTime::currentDateTime().addMSecs(delay).toString("HH:mm:ss"));
+			}
 			if (probe) {
 				m_busy = false;
 				m_status = success
@@ -237,11 +254,18 @@ void WebDavSync::bootstrap(void)
 		m_history.ensureDurable(entry);
 }
 
-void WebDavSync::schedule(void)
+void WebDavSync::resetBackoff(void)
 {
-	if (!m_settings.enabled) return;
+	m_backoffMs = 0;
+	m_serverWait = QDeadlineTimer();
+	m_autoWait = QDeadlineTimer();
+}
+
+void WebDavSync::schedule(int delayMs)
+{
+	if (!m_settings.enabled || !m_ready) return;
 	if (m_busy) m_again = true;
-	else m_timer.start(1500);
+	else m_timer.start(qMax(delayMs, int(m_autoWait.remainingTime())));
 }
 void WebDavSync::requestOutbox(void)
 {
@@ -258,6 +282,13 @@ void WebDavSync::run(bool probe)
 	if (!validate(&m_settings, &error)) { m_status = error; emit statusChanged(); return; }
 	if (!probe && (!m_settings.enabled || !m_ready)) {
 		m_status = tr("Enable sync to share your clipboard history."); emit statusChanged(); return;
+	}
+	if (!m_serverWait.hasExpired()) {
+		if (!m_timer.isActive()) schedule();
+		m_status = tr("The WebDAV server requested a wait of %1 more seconds.")
+			.arg((m_serverWait.remainingTime() + 999) / 1000);
+		emit statusChanged();
+		return;
 	}
 	if (!m_configured || !m_credentialsLoaded) {
 		m_password = m_secrets.read(account(m_settings), &error);
@@ -308,8 +339,8 @@ void WebDavSync::finishRun(void)
 									   : tr("Sync finished with skipped items: %1").arg(m_warning);
 	} else
 		m_status = m_runError.isEmpty() ? tr("Could not save synchronized history.") : m_runError;
+	schedule(success ? 30000 : 60000);
+	m_again = false;
 	emit syncFinished(success);
 	emit statusChanged();
-	if (m_settings.enabled) m_timer.start(success ? 30000 : 60000);
-	m_again = false;
 }

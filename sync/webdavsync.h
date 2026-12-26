@@ -3,6 +3,7 @@
 #include "application/syncservice.h"
 #include "application/historyservice.h"
 #include "sync/webdavworker.h"
+#include <QDeadlineTimer>
 #include <QSet>
 #include <QThread>
 #include <QTimer>
@@ -29,7 +30,8 @@ private:
 	void requestOutbox(void);
 	void run(bool probe);
 	void finishRun(void);
-	void schedule(void);
+	void schedule(int delayMs = 1500);
+	void resetBackoff(void);
 	HistoryService &m_history;
 	SecretStore &m_secrets;
 	SyncSettings m_settings;
@@ -38,6 +40,8 @@ private:
 	QThread m_thread;
 	WebDavWorker *m_worker;
 	QTimer m_timer;
+	QDeadlineTimer m_serverWait, m_autoWait;
+	int m_backoffMs = 0;
 	QSet<QString> m_applied, m_pendingApplies, m_pendingPublishes;
 	QString m_runError;
 	bool m_transportDone = false, m_workerStarted = false;
