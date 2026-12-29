@@ -99,6 +99,7 @@ void WebDavWorker::stop(void)
 	++m_generation;
 	m_running = false;
 	if (m_reply) { m_reply->disconnect(this); m_reply->abort(); m_reply->deleteLater(); m_reply = nullptr; }
+	m_policy.release();
 }
 QString WebDavWorker::path(const QString &id) const { return m_directory+"/events/"+id+".json"; }
 QByteArray WebDavWorker::read(const QString &id)
@@ -144,6 +145,7 @@ void WebDavWorker::configure(const SyncSettings &settings, const QString &passwo
 	if (m_settings.url != settings.url || m_settings.username != settings.username)
 		m_probeToRemove.clear();
 	m_settings = settings; m_password = password; m_directory = directory;
+	m_policy.configure(settings, directory);
 	m_records.clear(); m_heads.clear(); m_bindings.clear(); m_pending.clear(); m_local.clear(); m_delivered.clear(); m_error.clear();
 	m_committedOnly = committedOnly;
 	m_durable.clear();
@@ -274,6 +276,19 @@ void WebDavWorker::request(const QByteArray &method, const QString &relative, co
 
 void WebDavWorker::send(const QByteArray &method, const QUrl &url, const QByteArray &body, ResponseWithLink done)
 {
+	const auto decision = m_policy.begin(method, m_probe);
+	if (!decision.error.isEmpty()) {
+		complete(decision.error, -1, decision.retryAt);
+		return;
+	}
+	if (decision.waitMs) {
+		QTimer::singleShot(decision.waitMs, Qt::PreciseTimer, this,
+			[this, generation = m_generation, method, url, body, done] {
+				if (generation == m_generation && m_running)
+					send(method, url, body, done);
+			});
+		return;
+	}
 	QNetworkRequest request(url);
 	request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
 	request.setTransferTimeout(15000);
@@ -296,13 +311,21 @@ void WebDavWorker::send(const QByteArray &method, const QUrl &url, const QByteAr
 		const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 		m_reply = nullptr; reply->deleteLater();
 		if (!m_running) return;
+		const int delay = retryAfterMs(*reply);
+		const auto result = m_policy.finish(status, *data, delay);
+		if (!result.error.isEmpty()) {
+			const QString message = method == "PUT" && !m_probe
+				? tr("WebDAV upload not confirmed (HTTP %1).").arg(status) + " " + result.error
+				: result.error;
+			complete(message, -1, result.retryAt);
+			return;
+		}
 		if (data->size() > SyncContent::maxDocumentBytes) { complete(tr("The server response exceeds the size limit.")); return; }
 		if (!status) { complete(tr("Connection failed. Check the address, certificate and network.")); return; }
 		if (status >= 300 && status < 400) { complete(tr("The server redirected the request. Enter its final WebDAV address.")); return; }
 		if (status == 401 || status == 403) { complete(tr("Access denied. Check the account, password and folder permissions.")); return; }
 		if (status == 408 || status == 429 || status == 500 || status == 502 ||
 			status == 503 || status == 504) {
-			const int delay = retryAfterMs(*reply);
 			// One short retry per run. MKCOL is idempotent and a 405 is
 			// checked by listing the folder. Never replay PUT or DELETE here.
 			if (!m_retried && (method == "GET" || method == "PROPFIND" || method == "MKCOL") &&
@@ -350,7 +373,7 @@ void WebDavWorker::list(const QUrl &url, bool createIfMissing)
 		"<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>",
 		[this,url,createIfMissing](int status, const QByteArray &bytes, const QByteArray &link) {
 		if (createIfMissing && (status == 404 ||
-			(status == 409 && m_settings.url.host() == "dav.jianguoyun.com"))) {
+			(status == 409 && m_policy.enabled()))) {
 			ensureDirectory(0);
 			return;
 		}
@@ -597,7 +620,7 @@ void WebDavWorker::deliver(void)
 		it = m_heads.contains(it.value()) ? ++it : m_bindings.erase(it);
 	complete();
 }
-void WebDavWorker::complete(const QString &error, int retryAfterMs)
+void WebDavWorker::complete(const QString &error, int retryAfterMs, qint64 retryAt)
 {
 	// Persist upload progress once per run, including partial failures. If
 	// interrupted before this write, old pending IDs are safe to retry with
@@ -605,5 +628,5 @@ void WebDavWorker::complete(const QString &error, int retryAfterMs)
 	QString result = error;
 	if (!m_probe && m_error.isEmpty() && !persistIndex()) result = m_error;
 	m_running = false;
-	emit finished(result, result.isEmpty(), m_probe, retryAfterMs);
+	emit finished(result, result.isEmpty(), m_probe, retryAfterMs, retryAt);
 }

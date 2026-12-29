@@ -16,6 +16,54 @@
     </message>
 </context>
 <context>
+    <name>NutstorePolicy</name>
+    <message>
+        <location filename="sync/nutstorepolicy.cpp" line="84"/>
+        <source>Pastes reached its local Nutstore request limit.</source>
+        <translation>本机 Pastes 已达到坚果云请求数量上限。</translation>
+    </message>
+    <message>
+        <location filename="sync/nutstorepolicy.cpp" line="86"/>
+        <source>Nutstore requests are paused after HTTP %1.</source>
+        <translation>上次请求返回 HTTP %1，已暂停访问坚果云。</translation>
+    </message>
+    <message>
+        <location filename="sync/nutstorepolicy.cpp" line="90"/>
+        <source>Nutstore is temporarily unavailable (HTTP %1).</source>
+        <translation>坚果云暂时不可用（HTTP %1）。</translation>
+    </message>
+    <message>
+        <location filename="sync/nutstorepolicy.cpp" line="91"/>
+        <source>Server retry time: %1.</source>
+        <translation>服务器建议在 %1 后重试。</translation>
+    </message>
+    <message>
+        <location filename="sync/nutstorepolicy.cpp" line="92"/>
+        <source>Local retry time: %1.</source>
+        <translation>Pastes 预计可在 %1 后重试。</translation>
+    </message>
+    <message>
+        <location filename="sync/nutstorepolicy.cpp" line="88"/>
+        <source>Nutstore has limited this account&apos;s request rate (HTTP %1).</source>
+        <translation>坚果云已限制此账号的请求频率（HTTP %1）。</translation>
+    </message>
+    <message>
+        <location filename="sync/nutstorepolicy.cpp" line="93"/>
+        <source>Pastes requests on this device in the last 30 minutes: %1.</source>
+        <translation>本机 Pastes 近 30 分钟已发送 %1 次请求。</translation>
+    </message>
+    <message>
+        <location filename="sync/nutstorepolicy.cpp" line="106"/>
+        <source>Could not lock the local Nutstore request history.</source>
+        <translation>无法锁定本机的坚果云请求记录。</translation>
+    </message>
+    <message>
+        <location filename="sync/nutstorepolicy.cpp" line="119"/>
+        <source>Check the Nutstore folder again before continuing.</source>
+        <translation>继续同步前需要重新检查坚果云目录。</translation>
+    </message>
+</context>
+<context>
     <name>QObject</name>
     <message>
         <location filename="ui/dialogs/appdialog.cpp" line="163"/>

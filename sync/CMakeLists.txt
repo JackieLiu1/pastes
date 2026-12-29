@@ -1,4 +1,5 @@
 add_library(pastes_sync STATIC
+    nutstorepolicy.cpp nutstorepolicy.h
     webdavworker.cpp webdavworker.h
     webdavsync.cpp webdavsync.h
 )

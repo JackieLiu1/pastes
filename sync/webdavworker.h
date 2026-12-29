@@ -2,6 +2,7 @@
 #define PASTES_WEBDAVWORKER_H
 #include "application/syncservice.h"
 #include "core/synccontent.h"
+#include "sync/nutstorepolicy.h"
 #include <QHash>
 #include <QSet>
 #include <functional>
@@ -35,7 +36,7 @@ signals:
 	void uploaded(QString id);
 	void delivered(const SyncDelivery &delivery);
 	// -1 means no backoff, 0 means a transient error without a server delay.
-	void finished(const QString &message, bool success, bool probe, int retryAfterMs);
+	void finished(const QString &message, bool success, bool probe, int retryAfterMs, qint64 retryAt);
 	void warning(const QString &message);
 	void cacheWriteFailed(void);
 
@@ -56,7 +57,7 @@ private:
 	bool prepareRetention(qint64 now);
 	void cleanupNext(void);
 	void deliver(void);
-	void complete(const QString &error = {}, int retryAfterMs = -1);
+	void complete(const QString &error = {}, int retryAfterMs = -1, qint64 retryAt = 0);
 	bool persistIndex(void);
 	bool store(const QByteArray &bytes, bool pending);
 	QByteArray read(const QString &id);
@@ -65,6 +66,7 @@ private:
 	QString path(const QString &id) const;
 
 	SyncSettings m_settings;
+	NutstorePolicy m_policy;
 	QString m_password;
 	QString m_directory;
 	QString m_error;

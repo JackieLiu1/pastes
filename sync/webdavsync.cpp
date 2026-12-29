@@ -1,6 +1,8 @@
 #include "sync/webdavsync.h"
 #include <QSettings>
 #include <QDir>
+#include <algorithm>
+#include <limits>
 
 WebDavSync::WebDavSync(HistoryService &history, SecretStore &secrets, const QString &directory, QObject *parent)
 	: SyncService(parent), m_history(history), m_secrets(secrets), m_directory(directory), m_worker(new WebDavWorker)
@@ -209,10 +211,11 @@ void WebDavSync::configure(void)
 			delivery.content);
 	});
 	connect(m_worker, &WebDavWorker::finished, this,
-		[this, epoch](QString error, bool success, bool probe, int retryAfterMs) {
+		[this, epoch](QString error, bool success, bool probe, int retryAfterMs, qint64 retryAt) {
 			if (epoch != m_epoch) return;
-			if (success) {
+			if (success || retryAt) {
 				resetBackoff();
+				m_retryAt = retryAt;
 			} else if (retryAfterMs >= 0) {
 				// The server's minimum applies to manual requests too. Without
 				// a Retry-After the user can still initiate an earlier retry.
@@ -260,6 +263,7 @@ void WebDavSync::bootstrap(void)
 void WebDavSync::resetBackoff(void)
 {
 	m_backoffMs = 0;
+	m_retryAt = 0;
 	m_serverWait = QDeadlineTimer();
 	m_autoWait = QDeadlineTimer();
 }
@@ -268,7 +272,12 @@ void WebDavSync::schedule(int delayMs)
 {
 	if (!m_settings.enabled || !m_ready) return;
 	if (m_busy) m_again = true;
-	else m_timer.start(qMax(delayMs, int(m_autoWait.remainingTime())));
+	else if (m_retryAt) {
+		// A persisted account deadline also applies to copies made during
+		// the wait. Resume at that deadline even for a short Retry-After.
+		const auto remaining = m_retryAt - QDateTime::currentMSecsSinceEpoch();
+		m_timer.start(int(std::clamp<qint64>(remaining, 0, std::numeric_limits<int>::max())));
+	} else m_timer.start(qMax(delayMs, int(m_autoWait.remainingTime())));
 }
 void WebDavSync::requestOutbox(void)
 {
@@ -301,6 +310,7 @@ void WebDavSync::run(bool probe)
 		if (m_settings.enabled && m_ready) bootstrap();
 	}
 	m_timer.stop();
+	if (m_retryAt <= QDateTime::currentMSecsSinceEpoch()) m_retryAt = 0;
 	m_busy = true;
 	m_runError.clear();
 	m_pendingApplies.clear();
