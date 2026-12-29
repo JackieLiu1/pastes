@@ -465,9 +465,16 @@ void WebDavWorker::downloadNext(void)
 		QString error;
 		const auto record = SyncContent::parse(data, &error);
 		if (!error.isEmpty()) { complete(error); return; }
-		if (SyncContent::expired(record, QDateTime::currentMSecsSinceEpoch())) m_cleanup.append(id);
-		if ((!SyncContent::expired(record, QDateTime::currentMSecsSinceEpoch()) || record.favoriteModified) &&
-			!store(data, false)) { complete(m_error); return; }
+		const bool expired = SyncContent::expired(record, QDateTime::currentMSecsSinceEpoch());
+		// These records are never cached. Leaving all deletes until after
+		// all GETs can spend every window re-reading the same expired set.
+		// Favorite changes still go through reduction and retention first.
+		if (m_policy.enabled() && expired && !record.favoriteModified) {
+			removeExpired(id, &WebDavWorker::downloadNext);
+			return;
+		}
+		if (expired) m_cleanup.append(id);
+		if ((!expired || record.favoriteModified) && !store(data, false)) { complete(m_error); return; }
 		downloadNext();
 	});
 }
@@ -573,15 +580,18 @@ void WebDavWorker::confirmUpload(const QString &id)
 void WebDavWorker::cleanupNext(void)
 {
 	if (m_cleanup.isEmpty()) { deliver(); return; }
-	const QString id = m_cleanup.takeLast();
+	removeExpired(m_cleanup.takeLast(), &WebDavWorker::cleanupNext);
+}
+void WebDavWorker::removeExpired(const QString &id, void (WebDavWorker::*next)(void))
+{
 	request("DELETE", eventsPath + id + ".json", {},
-		[this, id](int status, const QByteArray &) {
+		[this, id, next](int status, const QByteArray &) {
 			if (status != 200 && status != 204 && status != 404) {
 				complete(tr("Could not remove expired sync data (HTTP %1).").arg(status));
 				return;
 			}
 			forget(id);
-			cleanupNext();
+			(this->*next)();
 		});
 }
 void WebDavWorker::deliver(void)

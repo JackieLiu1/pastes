@@ -392,6 +392,35 @@ void cappedListing(void)
 	require(client.success && !warned && server.files.size() == 2,
 		"A later complete listing did not restore missing files");
 }
+
+void expiredBacklog(void)
+{
+	QTemporaryDir directory;
+	DavServer server;
+	Client client(nutstore(), directory.filePath("cache"));
+	WebDavWorkerTestAccess::loopback(client.worker, server);
+	client.run();
+	for (int i = 0; i < 3; ++i) {
+		const auto entry = textEntry(QString("expired %1").arg(i),
+			QDateTime::currentDateTime().addDays(-31));
+		entry->events.copy = {entry->time.toMSecsSinceEpoch(), 0, "source"};
+		QString error;
+		const auto bytes = SyncContent::document(SyncContent::snapshot(*entry), false, {}, &error);
+		require(error.isEmpty(), qPrintable(error));
+		server.files["/dav/Pastes/v1/events/"+SyncContent::digest(bytes)+".json"] = bytes;
+	}
+	QJsonArray sent;
+	const auto now = QDateTime::currentMSecsSinceEpoch();
+	for (int i = 0; i < 297; ++i) sent.append(now-100000+i*300);
+	updateJournal(directory.path(), {{"sent", sent}});
+	client.run();
+	require(!client.success && server.files.size() == 2 && server.gets == 1,
+		"Expired downloads consumed the entire budget without making progress");
+	updateJournal(directory.path(), {});
+	client.run();
+	require(client.success && server.files.isEmpty() && server.gets == 3 &&
+			client.deliveries.isEmpty(), "Expired backlog did not drain on retry");
+}
 }
 
 int main(int argc, char **argv)
@@ -409,5 +438,6 @@ int main(int argc, char **argv)
 	failures += runTest("rolling local budget and backlog retry", requestBudget);
 	failures += runTest("cancelled and competing requests", serializedRequests);
 	failures += runTest("capped directory listings", cappedListing);
+	failures += runTest("progress across large expired backlogs", expiredBacklog);
 	return failures ? 1 : 0;
 }

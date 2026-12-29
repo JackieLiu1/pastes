@@ -56,6 +56,7 @@ private:
 	void confirmUpload(const QString &id);
 	bool prepareRetention(qint64 now);
 	void cleanupNext(void);
+	void removeExpired(const QString &id, void (WebDavWorker::*next)(void));
 	void deliver(void);
 	void complete(const QString &error = {}, int retryAfterMs = -1, qint64 retryAt = 0);
 	bool persistIndex(void);
