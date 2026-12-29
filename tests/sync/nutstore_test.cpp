@@ -24,6 +24,8 @@ protected:
 	{
 		auto url = m_local;
 		url.setPath(request.url().path());
+		if (request.url().hasQuery())
+			url.setQuery(request.url().query(QUrl::FullyEncoded), QUrl::StrictMode);
 		auto local = request;
 		local.setUrl(url);
 		return QNetworkAccessManager::createRequest(operation, local, data);
@@ -393,6 +395,168 @@ void cappedListing(void)
 		"A later complete listing did not restore missing files");
 }
 
+const QByteArray events = "/dav/Pastes/v1/events/";
+
+QByteArray addRemote(DavServer &server, const QString &text)
+{
+	QString error;
+	const auto data = SyncContent::document(SyncContent::snapshot(*textEntry(text)), false, {}, &error);
+	require(error.isEmpty(), qPrintable(error));
+	const auto name = SyncContent::digest(data).toLatin1()+".json";
+	server.files[QString::fromLatin1(events+name)] = data;
+	return name;
+}
+
+QByteArray page(const QList<QByteArray> &names)
+{
+	QByteArray body = "<d:multistatus xmlns:d=\"DAV:\">";
+	auto add = [&](const QByteArray &name) {
+		body += "<d:response><d:href>"+events+name+"</d:href></d:response>";
+	};
+	add({});
+	for (const auto &name : names) add(name);
+	return body+"</d:multistatus>";
+}
+
+void pagedListing(void)
+{
+	QTemporaryDir directory;
+	DavServer server;
+	const auto cache = directory.filePath("cache");
+	require(QDir().mkpath(cache+"/events"), "Cannot create cache fixture");
+	QList<QByteArray> names;
+	for (int i = 0; i < 752; ++i) {
+		const auto name = addRemote(server, QString("remote %1").arg(i));
+		names.append(name);
+		if (i == 748 || i == 749 || i == 751) continue;
+		const auto data = server.files.value(QString::fromLatin1(events+name));
+		QFile file(cache+"/events/"+QString::fromLatin1(name));
+		require(file.open(QIODevice::WriteOnly) && file.write(data) == data.size(),
+			"Cannot seed cached remote record");
+	}
+	Client client(nutstore(), cache);
+	WebDavWorkerTestAccess::loopback(client.worker, server);
+	bool warned = false;
+	QObject::connect(client.worker, &WebDavWorker::warning, &client,
+		[&](const QString &) { warned = true; });
+	const auto second = events+"?cursor=private%2Fvalue%2B%3D&n=2";
+	const auto third = events.chopped(1)+"?marker=a,b";
+	QList<QByteArray> requests;
+	server.onRequest = [&](const QByteArray &method) {
+		server.responseHeaders.clear();
+		server.responseStatus = 0;
+		requests.append(method == "PROPFIND" ? server.requestTarget : method);
+		if (method != "PROPFIND") return;
+		server.responseStatus = 207;
+		if (server.requestTarget == events) {
+			server.responseBody = page(names.mid(0, 749));
+			server.responseHeaders = "Link: <?cursor=private%2Fvalue%2B%3D&n=2>; rel=\"next\"\r\n";
+		} else if (server.requestTarget == second) {
+			server.responseBody = page({names[748], names[749]});
+			server.responseHeaders = "link: <?page=1>; rel=\"prev\", <https://dav.jianguoyun.com:443"+
+				third+">; title=\"a,b\"; REL = next\r\n";
+		} else if (server.requestTarget == third) {
+			server.responseBody = page({names[750], names[751]});
+			server.responseHeaders = "Link: <?page=2>; rel=prev\r\n";
+		} else server.responseStatus = 400;
+	};
+	client.capture(textEntry("pending during listing"));
+	client.run();
+	qInfo() << "Paged listing of 752 events:" << server.gets << "downloads," << server.puts << "uploads";
+	require(client.success && !warned && server.gets == 3 && server.puts == 1 &&
+			requests == QList<QByteArray>{events, second, third, "GET", "GET", "GET", "PUT"},
+		"Page traversal missed, duplicated or prematurely repaired an event");
+	require(journal(directory.path())["sent"].toArray().size() == 7,
+		"A page was excluded from the shared budget");
+	requests.clear();
+	client.run(true);
+	require(client.success && requests == QList<QByteArray>{events, "PUT", "GET", "DELETE"},
+		"Testing permissions should not enumerate additional pages");
+}
+
+void invalidPage(void)
+{
+	QTemporaryDir directory;
+	DavServer server;
+	Client client(nutstore(), directory.filePath("cache"));
+	WebDavWorkerTestAccess::loopback(client.worker, server);
+	client.capture(textEntry("do not upload on a partial result"));
+	server.responseBody = page({addRemote(server, "do not apply a partial result")});
+	server.responseStatus = 207;
+	QList<QByteArray> requests;
+	server.onRequest = [&](const QByteArray &method) { requests.append(method); };
+	for (const auto &link : {"https://other.example/dav/Pastes/v1/events/?page=2",
+			"http://dav.jianguoyun.com/dav/Pastes/v1/events/?page=2",
+			"https://dav.jianguoyun.com:8443/dav/Pastes/v1/events/?page=2",
+			"https://other@dav.jianguoyun.com/dav/Pastes/v1/events/?page=2",
+			"/dav/other/?page=2", "?page=2#fragment", "?broken=%xx"}) {
+		server.responseHeaders = QByteArray("Link: <")+link+">; rel=\"next\"\r\n";
+		requests.clear();
+		client.run();
+		require(!client.success && requests == QList<QByteArray>{"PROPFIND"} &&
+				client.deliveries.isEmpty(), "Followed an invalid next link");
+	}
+	server.responseHeaders = "Link: <?page=2>; rel=next\r\n";
+	requests.clear();
+	client.run();
+	require(!client.success && requests == QList<QByteArray>{"PROPFIND", "PROPFIND"},
+		"A repeated link did not stop pagination");
+	for (int status : {404, 409, 207}) {
+		requests.clear();
+		server.onRequest = [&](const QByteArray &method) {
+			requests.append(method);
+			server.responseStatus = requests.size() == 1 ? 207 : status;
+			server.responseBody = requests.size() == 1 ? page({}) : QByteArray("<html/>");
+		};
+		client.run();
+		require(!client.success && requests == QList<QByteArray>{"PROPFIND", "PROPFIND"},
+			"A failed next page started folder creation or used partial contents");
+	}
+}
+
+void limitedPage(void)
+{
+	QTemporaryDir directory;
+	DavServer server;
+	const auto root = directory.path();
+	Client client(nutstore(), root+"/cache");
+	WebDavWorkerTestAccess::loopback(client.worker, server);
+	const auto oldName = addRemote(server, "removed before retry");
+	const auto newName = addRemote(server, "available on the last page");
+	client.capture(textEntry("pending before interruption"));
+	bool limited = true;
+	QList<QByteArray> requests;
+	server.onRequest = [&](const QByteArray &method) {
+		server.responseStatus = 0;
+		server.responseHeaders.clear();
+		requests.append(method == "PROPFIND" ? server.requestTarget : method);
+		if (method != "PROPFIND") return;
+		server.responseStatus = 207;
+		if (server.requestTarget == events) {
+			server.responseBody = limited ? page({oldName}) : page({});
+			server.responseHeaders = "Link: <?page=2>; rel=\"next\"\r\n";
+		} else if (limited) {
+			server.responseStatus = 429;
+			server.responseHeaders = "Retry-After: 90\r\n";
+		} else server.responseBody = page({newName});
+	};
+	client.run();
+	client.run();
+	auto state = journal(root);
+	require(!client.success && client.deliveries.isEmpty() && state["status"].toInt() == 429 &&
+			requests == QList<QByteArray>{events, events+"?page=2"},
+		"Later page bypassed the shared cooldown or published a partial result");
+	state["until"] = QDateTime::currentMSecsSinceEpoch()-1;
+	updateJournal(root, state);
+	requests.clear();
+	limited = false;
+	client.run();
+	require(client.success && requests == QList<QByteArray>{events, events+"?page=2", "GET", "PUT"} &&
+			QFile::exists(root+"/cache/events/"+QString::fromLatin1(newName)) &&
+			!QFile::exists(root+"/cache/events/"+QString::fromLatin1(oldName)),
+		"Recovery mixed a stale first page into the fresh listing");
+}
+
 void expiredBacklog(void)
 {
 	QTemporaryDir directory;
@@ -438,6 +602,9 @@ int main(int argc, char **argv)
 	failures += runTest("rolling local budget and backlog retry", requestBudget);
 	failures += runTest("cancelled and competing requests", serializedRequests);
 	failures += runTest("capped directory listings", cappedListing);
+	failures += runTest("follow opaque Nutstore links and merge all pages", pagedListing);
+	failures += runTest("reject invalid and cyclic Nutstore pages", invalidPage);
+	failures += runTest("discard partial listings on throttling", limitedPage);
 	failures += runTest("progress across large expired backlogs", expiredBacklog);
 	return failures ? 1 : 0;
 }

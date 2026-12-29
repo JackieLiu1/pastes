@@ -45,31 +45,51 @@ int retryAfterMs(const QNetworkReply &reply)
 	return int(std::clamp<qint64>(now.msecsTo(deadline), 0, maximum));
 }
 
-// Nutstore returns a Link header on partial PROPFIND responses. Only the
-// query may change: never send the account credentials to a different URL.
-bool nextPage(const QByteArray &header, const QUrl &current, QUrl *next)
+bool nextPage(const QNetworkReply &reply, const QUrl &page, QUrl *next)
 {
-	if (header.isEmpty()) return true;
-	static const QRegularExpression link(
-		R"((?:^|,)\s*<([^>]*)>\s*([^,]*))");
-	static const QRegularExpression relation(
-		R"(;\s*rel\s*=\s*(?:"(?:[^"]*\s)?next(?:\s[^"]*)?"|next)(?=\s*(?:;|,|$)))",
-		QRegularExpression::CaseInsensitiveOption);
-	const auto value = QString::fromLatin1(header);
-	auto links = link.globalMatch(value);
-	while (links.hasNext()) {
-		const auto match = links.next();
-		if (!relation.match(match.captured(2)).hasMatch()) continue;
-		const QUrl target(match.captured(1), QUrl::StrictMode);
-		const auto page = current.resolved(target);
-		const auto flags = QUrl::RemoveQuery | QUrl::StripTrailingSlash;
-		if (!next->isEmpty() || !target.isValid() || !page.isValid() ||
-			page.adjusted(flags) != current.adjusted(flags) || page.query().isEmpty())
-			return false;
-		*next = current;
-		next->setQuery(page.query(QUrl::FullyEncoded));
+	// RFC 8288 permits several links per field, quoted parameters and
+	// commas inside both a target URI and a quoted parameter.
+	static const QRegularExpression target(QStringLiteral(R"(\G\s*<([^<>]+)>\s*)"));
+	static const QRegularExpression parameter(QStringLiteral(
+		R"link(\G;\s*([^\s=;,]+)\s*(?:=\s*(?:"((?:[^"\\]|\\.)*)"|([^;,\s"]+))\s*)?)link"));
+	next->clear();
+	const int defaultPort = page.scheme() == "https" ? 443 : 80;
+	for (const auto &field : reply.rawHeaderPairs()) {
+		if (field.first.compare("Link", Qt::CaseInsensitive) != 0) continue;
+		const auto links = QString::fromLatin1(field.second).trimmed();
+		qsizetype pos = 0;
+		while (pos < links.size()) {
+			const auto link = target.match(links, pos);
+			if (!link.hasMatch()) return false;
+			pos = link.capturedEnd();
+			bool follow = false;
+			while (pos < links.size() && links[pos] == ';') {
+				const auto param = parameter.match(links, pos);
+				if (!param.hasMatch()) return false;
+				pos = param.capturedEnd();
+				if (param.captured(1).compare("rel", Qt::CaseInsensitive) != 0) continue;
+				const auto rel = param.captured(2) + param.captured(3);
+				if (rel.isEmpty()) return false;
+				follow |= rel.simplified().split(' ').contains("next", Qt::CaseInsensitive);
+			}
+			if (pos < links.size() && links[pos++] != ',') return false;
+			if (!follow) continue;
+
+			// Never send the account's Authorization header to a different
+			// origin or collection. Keep the server's query opaque.
+			const auto reference = QUrl::fromEncoded(link.captured(1).toLatin1(), QUrl::StrictMode);
+			if (!reference.isValid()) return false;
+			auto url = page.resolved(reference);
+			if (!url.isValid() || url.port(defaultPort) != page.port(defaultPort)) return false;
+			url.setPort(page.port());
+			const auto options = QUrl::RemoveQuery | QUrl::StripTrailingSlash;
+			if (url.adjusted(options) != page.adjusted(options) || url.query().isEmpty() ||
+				!next->isEmpty())
+				return false;
+			*next = url;
+		}
 	}
-	return !next->isEmpty() || !relation.match(value).hasMatch();
+	return true;
 }
 
 bool validId(const QString &id)
@@ -269,12 +289,12 @@ QUrl WebDavWorker::endpoint(const QString &relative) const
 
 void WebDavWorker::request(const QByteArray &method, const QString &relative, const QByteArray &body, Response done)
 {
-	send(method, endpoint(relative), body, [done](int status, const QByteArray &data, const QByteArray &) {
+	send(method, endpoint(relative), body, [done](int status, const QByteArray &data, const QNetworkReply &) {
 		done(status, data);
 	});
 }
 
-void WebDavWorker::send(const QByteArray &method, const QUrl &url, const QByteArray &body, ResponseWithLink done)
+void WebDavWorker::send(const QByteArray &method, const QUrl &url, const QByteArray &body, ResponseWithReply done)
 {
 	const auto decision = m_policy.begin(method, m_probe);
 	if (!decision.error.isEmpty()) {
@@ -344,7 +364,7 @@ void WebDavWorker::send(const QByteArray &method, const QUrl &url, const QByteAr
 			complete(message, delay);
 			return;
 		}
-		done(status, *data, reply->rawHeader("Link"));
+		done(status, *data, *reply);
 	});
 }
 void WebDavWorker::run(bool probe)
@@ -371,7 +391,7 @@ void WebDavWorker::list(const QUrl &url, bool createIfMissing)
 {
 	send("PROPFIND", url,
 		"<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>",
-		[this,url,createIfMissing](int status, const QByteArray &bytes, const QByteArray &link) {
+		[this,url,createIfMissing](int status, const QByteArray &bytes, const QNetworkReply &reply) {
 		if (createIfMissing && (status == 404 ||
 			(status == 409 && m_policy.enabled()))) {
 			ensureDirectory(0);
@@ -381,25 +401,39 @@ void WebDavWorker::list(const QUrl &url, bool createIfMissing)
 		QXmlStreamReader xml(bytes);
 		const QUrl collection = endpoint(eventsPath);
 		int pageEntries = 0;
-		bool multistatus = false;
+		const bool multistatus = xml.readNextStartElement() && xml.name() == u"multistatus" &&
+			xml.namespaceUri() == u"DAV:";
 		while (!xml.atEnd()) {
 			xml.readNext();
-			if (xml.isStartElement() && xml.name() == u"multistatus" && xml.namespaceUri() == u"DAV:") multistatus = true;
 			if (xml.isStartElement() && xml.name() == u"href" && xml.namespaceUri() == u"DAV:") {
-				++pageEntries;
+				if (++pageEntries > 20001) { complete(tr("The sync history exceeds the record limit.")); return; }
 				const QUrl href = collection.resolved(QUrl(xml.readElementText()));
-				if (href == collection) continue;
-				if (++m_listingCount > 20000) { complete(tr("The sync history exceeds the record limit.")); return; }
 				const QString prefix = collection.path();
 				if (href.scheme() != collection.scheme() || href.authority() != collection.authority() || !href.path().startsWith(prefix)) continue;
 				const QString name = href.path().mid(prefix.size());
-				if (name.endsWith(".json") && validId(name.chopped(5))) m_remote.insert(name.chopped(5));
+				if (name.isEmpty()) continue; // Each page may include the collection itself.
+				if (name.endsWith(".json") && validId(name.chopped(5))) {
+					const auto id = name.chopped(5);
+					if (m_remote.contains(id)) continue;
+					m_remote.insert(id);
+				}
+				if (++m_listingCount > 20000) { complete(tr("The sync history exceeds the record limit.")); return; }
 			}
 		}
-		QUrl next;
-		if (xml.hasError() || !multistatus || !nextPage(link, url, &next) || (!next.isEmpty() &&
-			(m_pages.size() >= 100 || m_pages.contains(next.query(QUrl::FullyEncoded))))) {
+		if (xml.hasError() || !multistatus || reply.error() != QNetworkReply::NoError) {
 			complete(tr("The server returned an invalid WebDAV listing."));
+			return;
+		}
+		if (m_probe && m_policy.enabled()) {
+			reconcile(false);
+			return;
+		}
+		QUrl next;
+		const int maxContinuations = m_policy.enabled() ? 63 : 100;
+		if (!nextPage(reply, url, &next) || (!next.isEmpty() &&
+			(m_pages.size() >= maxContinuations || m_pages.contains(next.query(QUrl::FullyEncoded))))) {
+			complete(m_policy.enabled() ? tr("The Nutstore folder returned an invalid pagination link.")
+				: tr("The server returned an invalid WebDAV listing."));
 			return;
 		}
 		if (!next.isEmpty()) {

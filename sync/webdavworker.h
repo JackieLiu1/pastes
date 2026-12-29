@@ -43,10 +43,10 @@ signals:
 private:
 	friend class WebDavWorkerTestAccess;
 	using Response = std::function<void(int, const QByteArray &)>;
-	using ResponseWithLink = std::function<void(int, const QByteArray &, const QByteArray &)>;
+	using ResponseWithReply = std::function<void(int, const QByteArray &, const QNetworkReply &)>;
 	QUrl endpoint(const QString &relative) const;
 	void request(const QByteArray &method, const QString &relative, const QByteArray &body, Response done);
-	void send(const QByteArray &method, const QUrl &url, const QByteArray &body, ResponseWithLink done);
+	void send(const QByteArray &method, const QUrl &url, const QByteArray &body, ResponseWithReply done);
 	void ensureDirectory(int index);
 	void list(const QUrl &url, bool createIfMissing);
 	void reconcile(bool incompleteListing);

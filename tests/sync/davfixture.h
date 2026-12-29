@@ -38,6 +38,7 @@ public:
 					if (bytes->size() < end + 4 + length) return;
 					const QByteArray body = bytes->mid(end + 4, length);
 					const QByteArray method = request.value(0);
+					requestTarget = request.value(1);
 					if (onRequest) onRequest(method);
 					const QString path = QString::fromUtf8(request.value(1));
 					int status = 200;
@@ -110,7 +111,7 @@ public:
 	QHash<QString, QByteArray> files;
 	int puts = 0, gets = 0, listings = 0, collections = 0, pageSize = 0;
 	int responseStatus = 0;
-	QByteArray responseBody, responseHeaders;
+	QByteArray requestTarget, responseBody, responseHeaders;
 	std::function<void(const QByteArray &)> onRequest;
 	std::function<int(const QByteArray &, const QString &, QByteArray &)> intercept;
 	bool failPut = false, failAfterPut = false, corrupt = false, redirect = false, badListing = false;
