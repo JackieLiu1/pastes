@@ -49,7 +49,7 @@ private:
 	void send(const QByteArray &method, const QUrl &url, const QByteArray &body, ResponseWithLink done);
 	void ensureDirectory(int index);
 	void list(const QUrl &url, bool createIfMissing);
-	void reconcile(void);
+	void reconcile(bool incompleteListing);
 	void downloadNext(void);
 	void uploadNext(void);
 	void verifyUpload(const QString &id);

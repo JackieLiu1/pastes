@@ -1115,6 +1115,11 @@ Then quit and reopen Pastes.</source>
         <translation>WebDAV 读取或删除检查失败。</translation>
     </message>
     <message>
+        <location filename="sync/webdavworker.cpp" line="449"/>
+        <source>The Nutstore folder listing may be incomplete. Missing files were not re-uploaded.</source>
+        <translation>坚果云返回的目录列表可能不完整，已跳过未列出文件的自动补传。</translation>
+    </message>
+    <message>
         <location filename="sync/webdavworker.cpp" line="429"/>
         <location filename="sync/webdavworker.cpp" line="525"/>
         <source>Could not download a sync record (HTTP %1).</source>

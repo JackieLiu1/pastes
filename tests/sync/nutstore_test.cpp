@@ -354,6 +354,44 @@ void serializedRequests(void)
 			first.error.contains("paused") != second.error.contains("paused"),
 		"Cancelled or competing work leaked a second request through the account lock");
 }
+
+void cappedListing(void)
+{
+	QTemporaryDir directory;
+	DavServer server;
+	Client client(nutstore(), directory.filePath("cache"));
+	WebDavWorkerTestAccess::loopback(client.worker, server);
+	client.capture(textEntry("already published"));
+	client.run();
+	require(client.success && server.files.size() == 1, "Cannot seed a published item");
+	server.responseBody = "<d:multistatus xmlns:d=\"DAV:\">";
+	for (int i = 0; i < 750; ++i)
+		server.responseBody += "<d:response><d:href>/dav/Pastes/v1/events/" +
+			QByteArray::number(i) + ".tmp</d:href></d:response>";
+	server.responseBody += "</d:multistatus>";
+	QList<QByteArray> methods;
+	server.onRequest = [&](const QByteArray &method) {
+		methods.append(method);
+		server.responseStatus = method == "PROPFIND" ? 207 : 0;
+	};
+	bool warned = false;
+	QObject::connect(client.worker, &WebDavWorker::warning, &client,
+		[&](const QString &) { warned = true; });
+	client.capture(textEntry("genuinely pending"));
+	client.run();
+	client.run();
+	qInfo() << "Capped listing with one pending item, then idle" << methods;
+	require(client.success && warned && server.files.size() == 2 &&
+			methods == QList<QByteArray>{"PROPFIND", "PUT", "PROPFIND"},
+		"A partial listing caused redundant uploads or dropped pending work");
+	server.responseStatus = 0;
+	server.onRequest = {};
+	server.files.clear();
+	warned = false;
+	client.run();
+	require(client.success && !warned && server.files.size() == 2,
+		"A later complete listing did not restore missing files");
+}
 }
 
 int main(int argc, char **argv)
@@ -370,5 +408,6 @@ int main(int argc, char **argv)
 	failures += runTest("automatic recovery with SQLite and a limited probe", automaticRecovery);
 	failures += runTest("rolling local budget and backlog retry", requestBudget);
 	failures += runTest("cancelled and competing requests", serializedRequests);
+	failures += runTest("capped directory listings", cappedListing);
 	return failures ? 1 : 0;
 }

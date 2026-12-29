@@ -44,7 +44,7 @@ private:
 	int m_backoffMs = 0;
 	qint64 m_retryAt = 0;
 	QSet<QString> m_applied, m_pendingApplies, m_pendingPublishes;
-	QString m_runError;
+	QString m_runError, m_runWarning;
 	bool m_transportDone = false, m_workerStarted = false;
 	quint64 m_runToken = 0;
 	quint64 m_epoch = 0;

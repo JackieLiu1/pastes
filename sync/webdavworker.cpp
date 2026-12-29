@@ -380,11 +380,13 @@ void WebDavWorker::list(const QUrl &url, bool createIfMissing)
 		if (status != 207) { complete(tr("The address is not a readable WebDAV folder (HTTP %1).").arg(status)); return; }
 		QXmlStreamReader xml(bytes);
 		const QUrl collection = endpoint(eventsPath);
+		int pageEntries = 0;
 		bool multistatus = false;
 		while (!xml.atEnd()) {
 			xml.readNext();
 			if (xml.isStartElement() && xml.name() == u"multistatus" && xml.namespaceUri() == u"DAV:") multistatus = true;
 			if (xml.isStartElement() && xml.name() == u"href" && xml.namespaceUri() == u"DAV:") {
+				++pageEntries;
 				const QUrl href = collection.resolved(QUrl(xml.readElementText()));
 				if (href == collection) continue;
 				if (++m_listingCount > 20000) { complete(tr("The sync history exceeds the record limit.")); return; }
@@ -405,17 +407,19 @@ void WebDavWorker::list(const QUrl &url, bool createIfMissing)
 			list(next, false);
 			return;
 		}
-		reconcile();
+		reconcile(m_policy.enabled() && m_pages.isEmpty() && pageEntries >= 750);
 	});
 }
-void WebDavWorker::reconcile(void)
+void WebDavWorker::reconcile(bool incompleteListing)
 {
 	// A failed probe read can impose a cooldown. Defer removal of our own
 	// test file until the next successful listing of this same account.
 	if (!m_probeToRemove.isEmpty()) {
 		const QString probe = m_probeToRemove;
 		m_probeToRemove.clear();
-		request("DELETE", probe, {}, [this](int, const QByteArray &) { reconcile(); });
+		request("DELETE", probe, {}, [this, incompleteListing](int, const QByteArray &) {
+			reconcile(incompleteListing);
+		});
 		return;
 	}
 	if (m_probe) {
@@ -439,9 +443,12 @@ void WebDavWorker::reconcile(void)
 		if (!m_records.contains(id)) m_downloads.append(id);
 		else if (SyncContent::expired(m_records[id], QDateTime::currentMSecsSinceEpoch())) m_cleanup.append(id);
 	}
-	// Restore active cached records if a server copy was lost; never mirror
-	// an empty remote folder as local deletion.
-	for (const auto &id : m_heads) if (!m_remote.contains(id)) m_pending.insert(id);
+	// An omitted name on a full page without a continuation does not
+	// establish that a published file was lost. Keep real outbox entries.
+	if (incompleteListing)
+		emit warning(tr("The Nutstore folder listing may be incomplete. Missing files were not re-uploaded."));
+	else
+		for (const auto &id : m_heads) if (!m_remote.contains(id)) m_pending.insert(id);
 	downloadNext();
 }
 void WebDavWorker::downloadNext(void)

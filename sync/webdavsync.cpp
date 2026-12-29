@@ -191,7 +191,7 @@ void WebDavSync::configure(void)
 	});
 	connect(m_worker, &WebDavWorker::warning, this, [this, epoch](const QString &message) {
 		if (epoch != m_epoch) return;
-		m_warning = message;
+		m_runWarning = message;
 		m_status = message;
 		emit statusChanged();
 	});
@@ -313,6 +313,7 @@ void WebDavSync::run(bool probe)
 	if (m_retryAt <= QDateTime::currentMSecsSinceEpoch()) m_retryAt = 0;
 	m_busy = true;
 	m_runError.clear();
+	m_runWarning.clear();
 	m_pendingApplies.clear();
 	m_pendingPublishes.clear();
 	m_transportDone = false;
@@ -348,8 +349,9 @@ void WebDavSync::finishRun(void)
 	if (success) {
 		m_lastSuccess = QDateTime::currentDateTime();
 		QSettings().setValue("sync/lastSuccess", m_lastSuccess);
-		m_status = m_warning.isEmpty() ? tr("Up to date.")
-									   : tr("Sync finished with skipped items: %1").arg(m_warning);
+		const auto &warning = m_runWarning.isEmpty() ? m_warning : m_runWarning;
+		m_status = warning.isEmpty() ? tr("Up to date.")
+									: tr("Sync finished with skipped items: %1").arg(warning);
 	} else
 		m_status = m_runError.isEmpty() ? tr("Could not save synchronized history.") : m_runError;
 	schedule(success ? 30000 : 60000);
