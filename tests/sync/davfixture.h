@@ -49,6 +49,10 @@ public:
 					const int failure = intercept ? intercept(method, path, extraHeaders) : 0;
 					if (fields.value("authorization") != "Basic dXNlcjpwYXNz")
 						status = 401;
+					else if (responseStatus) {
+						status = responseStatus;
+						response = responseBody;
+					}
 					else if (redirect)
 						status = 302;
 					else if (failure)
@@ -92,7 +96,7 @@ public:
 					} else
 						status = 405;
 					socket->write("HTTP/1.1 " + QByteArray::number(status) +
-						" Result\r\nConnection: close\r\n" + extraHeaders + "Content-Length: " +
+						" Result\r\nConnection: close\r\n" + extraHeaders + responseHeaders + "Content-Length: " +
 						QByteArray::number(response.size()) + "\r\n\r\n" + response);
 					socket->disconnectFromHost();
 				});
@@ -105,6 +109,8 @@ public:
 	}
 	QHash<QString, QByteArray> files;
 	int puts = 0, gets = 0, listings = 0, collections = 0, pageSize = 0;
+	int responseStatus = 0;
+	QByteArray responseBody, responseHeaders;
 	std::function<void(const QByteArray &)> onRequest;
 	std::function<int(const QByteArray &, const QString &, QByteArray &)> intercept;
 	bool failPut = false, failAfterPut = false, corrupt = false, redirect = false, badListing = false;

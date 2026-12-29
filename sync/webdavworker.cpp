@@ -349,7 +349,11 @@ void WebDavWorker::list(const QUrl &url, bool createIfMissing)
 	send("PROPFIND", url,
 		"<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>",
 		[this,url,createIfMissing](int status, const QByteArray &bytes, const QByteArray &link) {
-		if (status == 404 && createIfMissing) { ensureDirectory(0); return; }
+		if (createIfMissing && (status == 404 ||
+			(status == 409 && m_settings.url.host() == "dav.jianguoyun.com"))) {
+			ensureDirectory(0);
+			return;
+		}
 		if (status != 207) { complete(tr("The address is not a readable WebDAV folder (HTTP %1).").arg(status)); return; }
 		QXmlStreamReader xml(bytes);
 		const QUrl collection = endpoint(eventsPath);
