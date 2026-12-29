@@ -36,7 +36,8 @@ signals:
 	void uploaded(QString id);
 	void delivered(const SyncDelivery &delivery);
 	// -1 means no backoff, 0 means a transient error without a server delay.
-	void finished(const QString &message, bool success, bool probe, int retryAfterMs, qint64 retryAt);
+	void finished(const QString &message, bool success, bool probe, int retryAfterMs,
+		qint64 retryAt, int minimumPollMs);
 	void warning(const QString &message);
 	void cacheWriteFailed(void);
 

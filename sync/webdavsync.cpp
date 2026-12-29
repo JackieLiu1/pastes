@@ -168,6 +168,7 @@ bool WebDavSync::save(const SyncSettings &input, const QString &password, QStrin
 void WebDavSync::configure(void)
 {
 	++m_epoch;
+	m_minimumPollMs = 0;
 	m_timer.stop(); m_busy = false; m_again = false;
 	QMetaObject::invokeMethod(m_worker, &WebDavWorker::stop, Qt::BlockingQueuedConnection);
 	m_worker->disconnect(this);
@@ -211,7 +212,8 @@ void WebDavSync::configure(void)
 			delivery.content);
 	});
 	connect(m_worker, &WebDavWorker::finished, this,
-		[this, epoch](QString error, bool success, bool probe, int retryAfterMs, qint64 retryAt) {
+		[this, epoch](QString error, bool success, bool probe, int retryAfterMs,
+			qint64 retryAt, int minimumPollMs) {
 			if (epoch != m_epoch) return;
 			if (success || retryAt) {
 				resetBackoff();
@@ -233,12 +235,13 @@ void WebDavSync::configure(void)
 					? tr("Connection verified: read, write and delete are available.")
 					: error;
 				const bool pending = m_again || !m_lastSuccess.isValid();
-				schedule(success ? (pending ? 1500 : 30000) : 60000);
+				schedule(success && pending ? 1500 : qMax(success ? 30000 : 60000, m_minimumPollMs));
 				m_again = false;
 				emit connectionTestFinished(success);
 				emit statusChanged();
 				return;
 			}
+			m_minimumPollMs = minimumPollMs;
 			if (!success) m_runError = error;
 			m_transportDone = true;
 			finishRun();
@@ -354,7 +357,7 @@ void WebDavSync::finishRun(void)
 									: tr("Sync finished with skipped items: %1").arg(warning);
 	} else
 		m_status = m_runError.isEmpty() ? tr("Could not save synchronized history.") : m_runError;
-	schedule(success ? 30000 : 60000);
+	schedule(qMax(success ? 30000 : 60000, m_minimumPollMs));
 	m_again = false;
 	emit syncFinished(success);
 	emit statusChanged();

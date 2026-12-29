@@ -557,6 +557,71 @@ void limitedPage(void)
 		"Recovery mixed a stale first page into the fresh listing");
 }
 
+void pagedSchedule(void)
+{
+	QTemporaryDir directory;
+	QSettings::setDefaultFormat(QSettings::IniFormat);
+	QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.filePath("settings"));
+	DavServer server;
+	MemorySecrets secrets;
+	Database repository(directory.filePath("history.db"));
+	HistoryService history(repository);
+	const auto root = directory.filePath("sync");
+	WebDavSync service(history, secrets, root);
+	WebDavWorkerTestAccess::loopback(WebDavSyncTestAccess::worker(service), server);
+	bool ready = false;
+	QObject::connect(&history, &HistoryService::loaded, &service, [&] { ready = true; });
+	history.load();
+	waitUntil([&] { return ready; });
+	QString error;
+	require(service.save(nutstore(), "pass", &error), qPrintable(error));
+	addRemote(server, "visible only on the last page");
+	int total = 9;
+	int pages = 0;
+	server.onRequest = [&](const QByteArray &method) {
+		server.responseHeaders.clear();
+		server.responseStatus = 0;
+		if (method != "PROPFIND") return;
+		const int number = server.requestTarget == events ? 1 : server.requestTarget.split('=').last().toInt();
+		++pages;
+		if (number < total) {
+			server.responseStatus = 207;
+			server.responseBody = page({});
+			server.responseHeaders = "Link: <?page="+QByteArray::number(number+1)+">; rel=next\r\n";
+		}
+	};
+	QJsonArray sent;
+	const auto now = QDateTime::currentMSecsSinceEpoch();
+	for (int i = 0; i < 292; ++i) sent.append(now-300000+i*1000);
+	require(QDir().mkpath(root), "Cannot create request history fixture");
+	updateJournal(root, {{"sent", sent}});
+	service.synchronize();
+	waitUntil([&] { return !service.busy(); }, 8000);
+	require(pages == 8 && history.entries().isEmpty() && !service.lastSuccess().isValid() &&
+			journal(root)["until"].toInteger() == sent.at(10).toInteger()+30*60000,
+		"Budget recovery must allow a full new listing and transfer");
+
+	// Simulate a new window and a smaller listing. The only real event is
+	// on page three, so the check spans the transport and SQLite commit.
+	updateJournal(root, {});
+	total = 3;
+	service.synchronize();
+	waitUntil([&] { return !service.busy(); }, 12000);
+	const auto idle = WebDavSyncTestAccess::remaining(service);
+	require(service.lastSuccess().isValid() && history.entries().size() == 1 &&
+			history.entries().first()->mimeData->text() == "visible only on the last page" &&
+			idle > 33000 && idle < 39000, "Later page was not committed or idle polling was too frequent");
+	service.testConnection();
+	waitUntil([&] { return !service.busy(); });
+	require(WebDavSyncTestAccess::remaining(service) > 33000,
+		"A one-page connection test shortened the idle interval for a paged directory");
+	history.record(textEntry("local copy after a paged sync"));
+	waitUntil([&] { return !history.hasInFlightWrites(); });
+	const auto local = WebDavSyncTestAccess::remaining(service);
+	require(local > 0 && local < 2000, "Page count delayed a new local copy");
+	qInfo() << "Three-page idle delay (ms)" << idle << "Local edit delay (ms)" << local;
+}
+
 void expiredBacklog(void)
 {
 	QTemporaryDir directory;
@@ -605,6 +670,7 @@ int main(int argc, char **argv)
 	failures += runTest("follow opaque Nutstore links and merge all pages", pagedListing);
 	failures += runTest("reject invalid and cyclic Nutstore pages", invalidPage);
 	failures += runTest("discard partial listings on throttling", limitedPage);
+	failures += runTest("paged SQLite sync and request budget", pagedSchedule);
 	failures += runTest("progress across large expired backlogs", expiredBacklog);
 	return failures ? 1 : 0;
 }

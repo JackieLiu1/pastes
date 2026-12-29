@@ -12,11 +12,12 @@ constexpr int windowMs = 30 * 60000;
 constexpr int spacingMs = 300;
 // Leave half of the free account's rolling allowance for a second device.
 constexpr int requestBudget = 300;
-constexpr int resumeSlots = 8;
+static_assert(NutstorePolicy::maxListingPages + 2 <= requestBudget - 2);
 }
 
 void NutstorePolicy::configure(const SyncSettings &settings, const QString &directory)
 {
+	m_listingPages = 1;
 	if (!matches(settings.url)) {
 		m_path.clear();
 		m_unsaved = false;
@@ -28,6 +29,12 @@ void NutstorePolicy::configure(const SyncSettings &settings, const QString &dire
 	const auto path = QFileInfo(directory).dir().filePath("nutstore-" + id + ".json");
 	if (m_path != path) m_unsaved = false;
 	m_path = path;
+}
+
+int NutstorePolicy::minimumPollMs(void) const
+{
+	// At most half the local budget should go to unchanged listings.
+	return enabled() ? m_listingPages * (windowMs / (requestBudget / 2)) : 0;
 }
 
 void NutstorePolicy::load(qint64 now)
@@ -88,7 +95,7 @@ NutstorePolicy::Decision NutstorePolicy::begin(const QByteArray &method, bool pr
 	}
 	// Resume with a fresh listing even if another process hit a limit
 	// between two requests of this run.
-	if (m_until && method != "PROPFIND") {
+	if (m_until && (method != "PROPFIND" || m_listingPages > 1)) {
 		m_lock.reset();
 		return {tr("Check the Nutstore folder again before continuing."), now};
 	}
@@ -97,6 +104,9 @@ NutstorePolicy::Decision NutstorePolicy::begin(const QByteArray &method, bool pr
 	// the only free slot before a pending transfer gets a chance to run.
 	const int required = probe && method == "PUT" ? 3 : 1;
 	if (m_sent.size() + required > requestBudget) {
+		// A fresh listing must leave room for a transfer and its possible
+		// verification GET even when the directory spans many pages.
+		const int resumeSlots = qMax(8, m_listingPages + 2);
 		m_until = m_sent.at(resumeSlots-1) + windowMs;
 		m_status = 0;
 		m_serverDelay = m_limited = false;

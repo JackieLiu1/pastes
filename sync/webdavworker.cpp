@@ -389,6 +389,7 @@ void WebDavWorker::ensureDirectory(int index)
 }
 void WebDavWorker::list(const QUrl &url, bool createIfMissing)
 {
+	m_policy.setListingPages(int(m_pages.size()) + 1);
 	send("PROPFIND", url,
 		"<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>",
 		[this,url,createIfMissing](int status, const QByteArray &bytes, const QNetworkReply &reply) {
@@ -429,7 +430,7 @@ void WebDavWorker::list(const QUrl &url, bool createIfMissing)
 			return;
 		}
 		QUrl next;
-		const int maxContinuations = m_policy.enabled() ? 63 : 100;
+		const int maxContinuations = m_policy.enabled() ? NutstorePolicy::maxListingPages - 1 : 100;
 		if (!nextPage(reply, url, &next) || (!next.isEmpty() &&
 			(m_pages.size() >= maxContinuations || m_pages.contains(next.query(QUrl::FullyEncoded))))) {
 			complete(m_policy.enabled() ? tr("The Nutstore folder returned an invalid pagination link.")
@@ -679,5 +680,5 @@ void WebDavWorker::complete(const QString &error, int retryAfterMs, qint64 retry
 	QString result = error;
 	if (!m_probe && m_error.isEmpty() && !persistIndex()) result = m_error;
 	m_running = false;
-	emit finished(result, result.isEmpty(), m_probe, retryAfterMs, retryAt);
+	emit finished(result, result.isEmpty(), m_probe, retryAfterMs, retryAt, m_policy.minimumPollMs());
 }

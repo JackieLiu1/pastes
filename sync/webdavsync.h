@@ -43,6 +43,7 @@ private:
 	QDeadlineTimer m_serverWait, m_autoWait;
 	int m_backoffMs = 0;
 	qint64 m_retryAt = 0;
+	int m_minimumPollMs = 0;
 	QSet<QString> m_applied, m_pendingApplies, m_pendingPublishes;
 	QString m_runError, m_runWarning;
 	bool m_transportDone = false, m_workerStarted = false;

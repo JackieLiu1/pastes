@@ -21,6 +21,9 @@ public:
 	static bool matches(const QUrl &url) { return url.host() == "dav.jianguoyun.com"; }
 	void configure(const SyncSettings &settings, const QString &directory);
 	bool enabled(void) const { return !m_path.isEmpty(); }
+	static constexpr int maxListingPages = 64;
+	void setListingPages(int pages) { m_listingPages = qBound(1, pages, maxListingPages); }
+	int minimumPollMs(void) const;
 	Decision begin(const QByteArray &method, bool probe);
 	Decision finish(int status, const QByteArray &body, int delay);
 	void release(void);
@@ -31,6 +34,7 @@ private:
 	QString m_path;
 	std::unique_ptr<QLockFile> m_lock;
 	QList<qint64> m_sent;
+	int m_listingPages = 1;
 	qint64 m_until = 0;
 	int m_status = 0;
 	bool m_limited = false;
